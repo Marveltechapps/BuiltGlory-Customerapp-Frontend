@@ -67,6 +67,15 @@ function TopBarTitle({ title, sub, dark, large }: TopBarProps) {
   );
 }
 
+/**
+ * A row that pins to the top while the screen scrolls (CSS `sticky top-0`). Place it as a direct child of
+ * <Screen>. On a `bleed` screen it pins just below the status bar, leaving that area to the screen's strip.
+ */
+export function StickyHeader(_props: { children?: React.ReactNode }): React.ReactElement | null {
+  // Rendered by <Screen>, which registers it as a sticky header.
+  return null;
+}
+
 /** Keep flex-1 spacers working when a child is wrapped for its entrance animation. */
 export function passFlex(child: React.ReactElement): ViewStyle | undefined {
   const st = StyleSheet.flatten((child.props as { style?: StyleProp<ViewStyle> }).style);
@@ -107,11 +116,14 @@ export interface ScreenProps {
   scrollEnabled?: boolean;
   /** Scroll offset listener (status strips, parallax). */
   onScrollY?: (y: number) => void;
+  /** The screen's ScrollView, for scrolling to a section. */
+  scrollRef?: React.Ref<ScrollView>;
 }
 
 /** Scrolling screen shell (the design's Screen + legacy-screen). */
-export function Screen({ children, dark, padBottom, fill, bleed, footer, background, contentStyle, scrollEnabled = true, onScrollY }: ScreenProps) {
+export function Screen({ children, dark, padBottom, fill, bleed, footer, background, contentStyle, scrollEnabled = true, onScrollY, scrollRef }: ScreenProps) {
   const insets = useSafeAreaInsets();
+  const isDark = Boolean(dark);
   const [stuck, setStuck] = useState(false);
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const y = e.nativeEvent.contentOffset.y;
@@ -129,24 +141,38 @@ export function Screen({ children, dark, padBottom, fill, bleed, footer, backgro
       if (child.type === TopBar) {
         const p = child.props as TopBarProps;
         stickyIdx.push(out.length);
-        out.push(<TopBarSticky key="tb-bar" {...p} />);
-        out.push(<RiseIn key="tb-title" delay={delayFor(n++)}><TopBarTitle {...p} /></RiseIn>);
-        out.push(<RiseIn key="tb-rail" delay={delayFor(n++)}><JourneyRail dark={p.dark} /></RiseIn>);
+        const barDark = p.dark ?? isDark;
+        out.push(<TopBarSticky key="tb-bar" {...p} dark={barDark} />);
+        out.push(<RiseIn key="tb-title" delay={delayFor(n++)}><TopBarTitle {...p} dark={barDark} /></RiseIn>);
+        out.push(<RiseIn key="tb-rail" delay={delayFor(n++)}><JourneyRail dark={p.dark ?? isDark} /></RiseIn>);
+        return;
+      }
+      if (child.type === StickyHeader) {
+        // On a bleed screen, a transparent band the height of the status bar rides above the row
+        // (pulled up over the content before it), so the pinned row clears the status bar.
+        const pad = bleed ? insets.top : 0;
+        stickyIdx.push(out.length);
+        out.push(
+          <View key={child.key ?? `st${out.length}`} pointerEvents="box-none" style={{ paddingTop: pad, marginTop: -pad }}>
+            {(child.props as { children?: React.ReactNode }).children}
+          </View>,
+        );
         return;
       }
       out.push(<RiseIn key={child.key ?? `c${out.length}`} delay={delayFor(n++)} style={passFlex(child)}>{child}</RiseIn>);
     });
     return { items: out, sticky: stickyIdx };
-  }, [children]);
+  }, [children, isDark, bleed, insets.top]);
 
   const bottomPad = (fill ? 24 : padBottom ? 96 : 112) + insets.bottom;
   return (
-    <ScreenDark.Provider value={!!dark}>
+    <ScreenDark.Provider value={isDark}>
       <ScrollStuck.Provider value={stuck}>
-        <View style={[styles.root, dark ? styles.dark : background ? { backgroundColor: background } : null]}>
-          {!dark && !background && <AmbientBackground />}
+        <View style={[styles.root, isDark ? styles.dark : background ? { backgroundColor: background } : null]}>
+          {!isDark && !background && <AmbientBackground />}
           {!bleed && <View style={{ height: insets.top }} />}
           <ScrollView
+            ref={scrollRef}
             style={styles.scroll}
             scrollEnabled={scrollEnabled}
             contentContainerStyle={[fill ? styles.fill : null, { paddingBottom: bottomPad }, contentStyle]}
@@ -170,7 +196,7 @@ export function Screen({ children, dark, padBottom, fill, bleed, footer, backgro
  */
 export function BottomBar({ children, style }: { children?: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   const insets = useSafeAreaInsets();
-  return <View style={[styles.bottomBar, { paddingBottom: 16 + insets.bottom }, style]}>{children}</View>;
+  return <View style={[styles.bottomBar, { paddingBottom: 16 + insets.bottom, backgroundColor: 'rgba(255,255,255,0.96)', borderTopColor: 'rgba(226,232,240,0.8)' }, style]}>{children}</View>;
 }
 
 export function useScreenStuck() {

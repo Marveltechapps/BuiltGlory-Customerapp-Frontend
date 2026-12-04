@@ -1,9 +1,8 @@
 import React, { useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, View, type GestureResponderEvent, type StyleProp, type ViewStyle } from 'react-native';
-import { colors, ease, elev, gradients, ring, shadows } from '../../theme';
+import { colors, ease } from '../../theme';
 import { Icon } from '../icons/Icon';
 import { buzz } from './Press';
-import { Sheen } from './Sheen';
 import { T } from './T';
 
 export type BtnVariant = 'primary' | 'outline' | 'ghost' | 'dark' | 'danger' | 'soft';
@@ -29,8 +28,8 @@ export interface BtnProps {
 
 const fg: Record<BtnVariant, string> = {
   primary: colors.white,
-  outline: colors.ink900,
-  ghost: colors.brand600,
+  outline: colors.brand700,
+  ghost: colors.brand700,
   dark: colors.white,
   danger: colors.white,
   soft: colors.brand700,
@@ -38,7 +37,7 @@ const fg: Record<BtnVariant, string> = {
 
 interface Ripple { id: number; x: number; y: number; d: number; v: Animated.Value }
 
-/** The design's Btn: pill button with gradient variants, sheen, ripple and press scale. */
+/** The design's Btn (web parity): flat colours, 8px corners, no glow; ripple and press scale. Outline is a blue outline. */
 export function Btn({ children, variant = 'primary', size = 'md', icon, iconRight, onPress, disabled, full, flex, style, color, accessibilityLabel }: BtnProps) {
   const scale = useRef(new Animated.Value(1)).current;
   const [ripples, setRipples] = useState<Ripple[]>([]);
@@ -70,7 +69,6 @@ export function Btn({ children, variant = 'primary', size = 'md', icon, iconRigh
         onLayout={e => { box.current = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }; }}
         style={[styles.base, sizes[size], variants[variant], disabled && styles.disabled, { transform: [{ scale }] }]}>
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.clip]}>
-          {variant === 'primary' && <Sheen />}
           {ripples.map(r => (
             <Animated.View
               key={r.id}
@@ -105,9 +103,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    borderRadius: 9999,
+    borderRadius: 8,
   },
-  clip: { borderRadius: 9999, overflow: 'hidden' },
+  clip: { borderRadius: 8, overflow: 'hidden' },
   label: { flexShrink: 1 },
   disabled: { opacity: 0.45 },
   ripple: {
@@ -124,10 +122,10 @@ const sizes = StyleSheet.create({
 });
 
 const variants = StyleSheet.create({
-  primary: { experimental_backgroundImage: gradients.primary, boxShadow: elev.brand },
-  outline: { borderWidth: 1, borderColor: colors.ink200, backgroundColor: colors.white, boxShadow: elev.e1 },
+  primary: { backgroundColor: colors.brand600 },
+  outline: { borderWidth: 1, borderColor: colors.brand600, backgroundColor: colors.white },
   ghost: {},
-  dark: { experimental_backgroundImage: gradients.dark, boxShadow: elev.e2 },
-  danger: { experimental_backgroundImage: gradients.danger, boxShadow: '0 6px 18px -4px rgba(225,29,72,0.45)' },
-  soft: { backgroundColor: colors.brand50, boxShadow: shadows(ring(colors.brand100)) },
+  dark: { backgroundColor: colors.ink900 },
+  danger: { backgroundColor: colors.rose600 },
+  soft: { backgroundColor: colors.brand50 },
 });

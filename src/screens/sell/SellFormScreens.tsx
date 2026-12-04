@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusHero } from '../../components/hero/StatusHero';
 import { Icon } from '../../components/icons/Icon';
 import { SellHeader } from '../../components/journey/SellParts';
+import { SENIOR_SELL_NEXT, SeniorSellCard } from '../../components/journey/SeniorParts';
 import { Grid } from '../../components/layout/Grid';
 import { BottomBar, Screen } from '../../components/layout/Screen';
 import { PhotoPlaceholder } from '../../components/PhotoPlaceholder';
@@ -12,18 +13,21 @@ import { Field, Input } from '../../components/ui/Field';
 import { Press } from '../../components/ui/Press';
 import { SolidBtn } from '../../components/ui/SolidBtn';
 import { T } from '../../components/ui/T';
+import { Toast } from '../../components/ui/Toast';
 import { Toggle } from '../../components/ui/Toggle';
-import { SPECS } from '../../config/sampleData';
+import { PROPERTY_TYPES, SENIOR_PROP_TYPES, seniorPropType, SPECS } from '../../config/sampleData';
 import { useAuth } from '../../context/AuthContext';
 import { jUpsertListing } from '../../context/journeyStore';
 import { getSD, sdReset, sdSet } from '../../context/sellStore';
 import type { Ctx, ScreenName, ScreenProps } from '../../navigation/types';
+import * as callbacks from '../../services/callbacks.service';
 import * as documents from '../../services/documents.service';
 import * as meService from '../../services/me.service';
 import * as sellRequests from '../../services/sellRequests.service';
 import { colors, elev } from '../../theme';
 import { errorMessage } from '../../utils/errorMessage';
 import { formatINR } from '../../utils/format';
+import { catPhoto } from '../../utils/photos';
 import { pickSingleImage } from '../../utils/pickImage';
 import { buildSellWizardPayload, listingRecordFromSellRequest } from '../../utils/sellApi';
 
@@ -73,18 +77,43 @@ function Pill({ on, label, onPress }: { on: boolean; label: string; onPress: () 
 export function SellDetailsScreen(raw: ScreenProps) {
   const { go, back, ctx } = useCarry(raw, 'details');
   const type = String(ctx?.type || 'apartment').toLowerCase().trim();
+  const isSenior = type === 'senior';
   const [data, setData] = useState<Record<string, string | number | boolean>>({
-    title: '', ownership: 'Freehold', facing: 'East', age: '', furnish: 'Unfurnished',
+    title: '', propType: '', ownership: 'Freehold', facing: 'East', age: '', furnish: 'Unfurnished',
     bhk: '', builtUp: '', carpetArea: '', floor: '', totalFloors: '', parking: 1,
     area: '', zoning: '', roadAccess: '', water: false, electricity: false, fencing: false,
     landArea: '', garden: false, terrace: false, borewell: false,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const config = TYPE_CONFIGS[type] || TYPE_CONFIGS.apartment;
+  const [toast, setToast] = useState('');
+  const [calling, setCalling] = useState(false);
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 3000); return () => clearTimeout(t); }, [toast]);
+  // Senior selling: the property type picked here decides which fields show.
+  const fieldType = isSenior ? seniorPropType(String(data.propType)) || 'apartment' : type;
+  const config = isSenior
+    ? { ...(TYPE_CONFIGS[fieldType] || TYPE_CONFIGS.apartment), label: 'Senior Citizen' }
+    : TYPE_CONFIGS[type] || TYPE_CONFIGS.apartment;
   const has = (f: string) => config.fields.includes(f);
   const set = (k: string, v: string | number | boolean) => { setData(d => ({ ...d, [k]: v })); setErrors(e => ({ ...e, [k]: '' })); };
+  const callBack = async () => {
+    if (calling) return;
+    setCalling(true);
+    try {
+      await callbacks.requestCallback({
+        source: 'help_support',
+        sourceScreen: 'sellDetails:senior',
+        category: 'property_inquiry',
+        reason: 'Senior Citizen assisted selling — call back request',
+      });
+      setToast('Your advisor will call you within 30 minutes');
+    } catch (e) {
+      setToast(errorMessage(e));
+    } finally {
+      setCalling(false);
+    }
+  };
   const requiredKeys = () => {
-    const req = ['title', 'ownership'];
+    const req = isSenior ? ['propType', 'title', 'ownership'] : ['title', 'ownership'];
     if (has('bhk')) req.push('bhk');
     if (has('builtUp')) req.push('builtUp');
     else if (has('area')) req.push('area');
@@ -100,14 +129,24 @@ export function SellDetailsScreen(raw: ScreenProps) {
   const err = (k: string) => (errors[k] ? <T s={11} c={colors.rose600} style={styles.mt4}>{errors[k]}</T> : null);
   const s = (k: string) => String(data[k] ?? '');
   return (
-    <Screen footer={<BottomBar><SolidBtn onPress={handleContinue}>Continue to Amenities</SolidBtn></BottomBar>}>
+    <Screen footer={<><BottomBar><SolidBtn onPress={handleContinue}>Continue to Amenities</SolidBtn></BottomBar><Toast message={toast} /></>}>
       <SellHeader step={4} totalSteps={7} back={back} title="Property Details" />
       <View style={styles.form}>
         <View style={styles.typeChip}>
-          <T s={13} w={500} c={colors.brand600}>{config.label}</T>
-          <Pressable onPress={back} style={styles.p4} accessibilityLabel="Change type"><Icon name="edit-2" size={14} color="#1A6FFF" /></Pressable>
+          <Image source={catPhoto(type)} resizeMode="cover" style={styles.typeImg} />
+          <T s={14} w={700} c={colors.brand700} style={styles.flex1}>{(() => { const t = PROPERTY_TYPES.find(x => x.id === type); return t ? `${t.label}${t.sub ? ' ' + t.sub : ''}` : config.label; })()} Selected</T>
+          <Pressable onPress={back} style={({ pressed }) => [styles.typeEdit, pressed && { backgroundColor: colors.white }]} accessibilityLabel="Change property type"><Icon name="pencil" size={16} color="#1A6FFF" /></Pressable>
         </View>
+        {isSenior && <SeniorSellCard onCallBack={callBack} busy={calling} />}
         <T display s={16} w={600}>Property Details</T>
+        {isSenior && (
+          <View>
+            <Field label="Property Type" required>
+              <View style={styles.wrap}>{SENIOR_PROP_TYPES.map(([l]) => <Pill key={l} on={data.propType === l} label={l} onPress={() => set('propType', l)} />)}</View>
+            </Field>
+            {err('propType')}
+          </View>
+        )}
         <View>
           <Field label="Property Title" required><Input placeholder="e.g. Bright 3 BHK in Adyar" value={s('title')} onChangeText={v => set('title', v)} /></Field>
           {err('title')}
@@ -244,6 +283,16 @@ export function SellAmenitiesScreen(raw: ScreenProps) {
 }
 
 const TIPS = ['Shoot in daylight with windows open', 'Wide-angle covers more of each room', 'Tidy clutter before each shot'];
+const PHOTO_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+const PHOTO_MAX_BYTES = 25 * 1024 * 1024;
+
+function photoUploadError(file: { type?: string; fileSize?: number }): string {
+  const type = (file.type || '').toLowerCase();
+  if (!PHOTO_TYPES.has(type)) return 'Use a JPEG, PNG, or WEBP image. Other files are not accepted.';
+  if (typeof file.fileSize === 'number' && file.fileSize <= 0) return 'That file is empty.';
+  if (typeof file.fileSize === 'number' && file.fileSize > PHOTO_MAX_BYTES) return 'Each photo must be 25 MB or smaller.';
+  return '';
+}
 
 /** SL-06 Photo upload — real URLs only (documents.upload). No fake photo URLs. */
 export function SellPhotosScreen(raw: ScreenProps) {
@@ -292,6 +341,11 @@ export function SellPhotosScreen(raw: ScreenProps) {
     try {
       const picked = await pickSingleImage();
       if (!picked) return;
+      const reason = photoUploadError(picked);
+      if (reason) {
+        setHint(reason);
+        return;
+      }
       await uploadUri(picked.uri, picked.name, picked.type);
     } catch (err) {
       setHint(errorMessage(err));
@@ -300,7 +354,7 @@ export function SellPhotosScreen(raw: ScreenProps) {
 
   const tiles = [...photos.map((url, i) => ({ kind: 'photo' as const, i, url })), { kind: 'add' as const, i: -1, url: '' }];
   return (
-    <Screen footer={<BottomBar><SolidBtn onPress={() => { sdSet({ photos }); go('sellPrice', { photos }); }}>{photos.length >= MIN ? `Continue (${photos.length} photos)` : `Continue · ${photos.length}/${MIN} photos`}</SolidBtn></BottomBar>}>
+    <Screen footer={<BottomBar><SolidBtn disabled={uploading || photos.length < MIN} onPress={() => { if (uploading || photos.length < MIN) return; sdSet({ photos }); go('sellPrice', { photos }); }}>{uploading ? 'Uploading…' : photos.length >= MIN ? `Continue (${photos.length} photos)` : `Add ${MIN - photos.length} more photo${MIN - photos.length === 1 ? '' : 's'}`}</SolidBtn></BottomBar>}>
       <SellHeader step={6} back={back} title="Add Photos" />
       <View style={styles.list}>
         <T s={12} c={colors.ink500} style={styles.mb12}>Add at least {MIN} photos. The first one is your cover. Only uploaded URLs are stored.</T>
@@ -416,8 +470,9 @@ export function SellPriceScreen(props: ScreenProps) {
       }
       const rec = listingRecordFromSellRequest(submitted);
       jUpsertListing(rec);
+      const senior = getSD().type === 'senior';
       sdReset();
-      props.go('sellSuccess', { lid: rec.id, sellRequestId: rec.id, referenceId: submitted.referenceId });
+      props.go('sellSuccess', { lid: rec.id, sellRequestId: rec.id, referenceId: submitted.referenceId, senior });
     } catch (e) {
       setErr(errorMessage(e));
     } finally {
@@ -478,6 +533,7 @@ const NEXT = [
 /** SL-08 Listing submitted */
 export function SellSuccessScreen({ go, ctx }: ScreenProps) {
   const insets = useSafeAreaInsets();
+  const senior = !!ctx?.senior;
   return (
     <View style={StyleSheet.absoluteFill}>
       <Screen fill>
@@ -485,10 +541,14 @@ export function SellSuccessScreen({ go, ctx }: ScreenProps) {
           <View style={styles.inner}>
             <StatusHero icon="party-popper" tone="success" />
             <T display s={22} w={700} align="center">Your property has been submitted</T>
-            <T s={13} c={colors.ink500} lh={1.625} align="center" style={styles.sub}>Builtglory team will review within 48 hours. You'll receive updates on your progress.</T>
+            <T s={13} c={colors.ink500} lh={1.625} align="center" style={styles.sub}>
+              {senior
+                ? 'Your dedicated advisor will call you within 30 minutes to arrange doorstep document pickup.'
+                : "Builtglory team will review within 48 hours. You'll receive updates on your progress."}
+            </T>
             <View style={styles.steps}>
               <T s={12} w={600} upper ls={0.05} c={colors.ink500}>4 next steps</T>
-              {NEXT.map(s => (
+              {(senior ? SENIOR_SELL_NEXT : NEXT).map(s => (
                 <View key={s.num} style={styles.stepRow}>
                   <View style={styles.stepNum}><T s={12} w={700} c={colors.brand600}>{s.num}</T></View>
                   <View>
@@ -500,7 +560,7 @@ export function SellSuccessScreen({ go, ctx }: ScreenProps) {
             </View>
             <View style={styles.actions}>
               <Btn variant="outline" flex onPress={() => go('home')}>Home</Btn>
-              <Btn flex onPress={() => go('myListings', { tab: 'active' })}>My Listings</Btn>
+              <Btn flex onPress={() => go('myListings')}>Sell History</Btn>
             </View>
           </View>
         </View>
@@ -531,7 +591,9 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   form: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 96, gap: 16 },
   list: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 96 },
-  typeChip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.brand50, borderRadius: 9999, paddingHorizontal: 16, paddingVertical: 10 },
+  typeChip: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.brand50, borderWidth: 1, borderColor: colors.brand100, borderRadius: 8, padding: 12 },
+  typeImg: { width: 48, height: 48, borderRadius: 6, backgroundColor: colors.ink200 },
+  typeEdit: { width: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   pill: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 9999 },
   opt: { paddingVertical: 8, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   optOn: { borderColor: colors.brand600, backgroundColor: colors.brand50 },

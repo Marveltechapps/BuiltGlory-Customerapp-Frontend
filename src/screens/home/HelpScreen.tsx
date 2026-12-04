@@ -16,7 +16,6 @@ import type { ScreenProps } from '../../navigation/types';
 import * as callbacks from '../../services/callbacks.service';
 import * as content from '../../services/content.service';
 import * as feedbackService from '../../services/feedback.service';
-import * as support from '../../services/support.service';
 import { colors, type } from '../../theme';
 import { errorMessage } from '../../utils/errorMessage';
 import { useToast } from '../../utils/useToast';
@@ -24,7 +23,7 @@ import { useToast } from '../../utils/useToast';
 type FaqItem = { q: string; a: string };
 
 /** H-05 Help & Support */
-export function HelpScreen({ back }: ScreenProps) {
+export function HelpScreen({ back, go }: ScreenProps) {
   const { user, appConfig } = useAuth();
   const [open, setOpen] = useState<number | null>(null);
   const [callback, setCallback] = useState(false);
@@ -68,14 +67,7 @@ export function HelpScreen({ back }: ScreenProps) {
       icon: 'message-circle',
       title: 'Live chat',
       sub: 'Avg 2 min',
-      onPress: async () => {
-        try {
-          await support.startLiveChat({ message: 'I need help', category: 'general' });
-          showToast('Live chat started.');
-        } catch (e) {
-          showToast(errorMessage(e));
-        }
-      },
+      onPress: () => go('liveChat'),
     },
     { icon: 'phone-call', title: 'Callback', sub: 'Free', onPress: () => setCallback(true) },
     {

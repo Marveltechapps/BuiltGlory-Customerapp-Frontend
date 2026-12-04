@@ -2,20 +2,19 @@
 import type { Property } from '../types/property';
 import { formatINR } from './format';
 
-const jHash = (s: string) => {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-  return h;
-};
-
 export interface Nearby { icon: string; label: string; color: string; km: string }
 
-export const nearbyFor = (p: Property): Nearby[] => ([
-  ['school', 'Schools', '#1A6FFF'], ['hospital', 'Hospital', '#F43F5E'], ['train-front', 'Metro / rail', '#8B5CF6'],
-  ['shopping-bag', 'Shopping', '#F59E0B'], ['briefcase', 'IT corridor', '#0EA5E9'], ['landmark', 'Bank & ATM', '#10B981'],
-] as [string, string, string][])
-  .map(([icon, label, color]) => ({ icon, label, color, km: (0.3 + (jHash(p.id + label) % 34) / 10).toFixed(1) }))
-  .sort((a, b) => Number(a.km) - Number(b.km));
+/** Nearby places only when the listing itself includes them. Distances are never invented. */
+export const nearbyFor = (p: Property & { nearbyPlaces?: Array<{ label?: string; name?: string; km?: string | number; distanceKm?: number; icon?: string }> }): Nearby[] => {
+  const places = p.nearbyPlaces;
+  if (!Array.isArray(places)) return [];
+  return places.flatMap(place => {
+    const label = place.label || place.name;
+    const km = place.km ?? place.distanceKm;
+    if (!label || km == null || km === '') return [];
+    return [{ icon: place.icon || 'map-pin', label, color: '#1A6FFF', km: String(km) }];
+  });
+};
 
 export interface Advantage { icon: string; color: string; title: string; body: string }
 
@@ -37,7 +36,7 @@ export const advantagesFor = (p: Property, peers?: Property[]): Advantage[] => {
       title: `${formatINR(p.sqftPrice)}/sqft`,
       body: 'Price per square foot for this listing',
     } : undefined,
-    p.negotiable && { icon: 'handshake', color: '#F59E0B', title: 'Price negotiable', body: 'Seller is open to offers through Builtglory' },
+    p.negotiable && { icon: 'handshake', color: '#F59E0B', title: 'Price negotiable', body: 'Builtglory is open to offers on this price' },
     p.amenities && p.amenities.length ? { icon: 'sparkles', color: '#8B5CF6', title: `${p.amenities.length} amenities`, body: p.amenities.join(' · ') } : undefined,
     p.enquiries ? { icon: 'flame', color: '#F43F5E', title: 'In demand', body: `${p.enquiries} enquiries and ${p.views} views` } : undefined,
     p.rating ? { icon: 'star', color: '#EAB308', title: `Rated ${p.rating} / 5`, body: 'Average rating from site visitors' } : undefined,

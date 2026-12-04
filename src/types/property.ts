@@ -1,7 +1,37 @@
 export type PropertyKind = 'apartment' | 'villa' | 'plot' | 'commercial' | string;
 
+export type NearbyPlace = { label?: string; name?: string; km?: string | number; distanceKm?: number; icon?: string };
+export type PropertyStatus = 'available' | 'sold' | 'upcoming' | string;
+export interface PropertyQuery {
+  page?: number;
+  limit?: number;
+  type?: string;
+  city?: string;
+  search?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  minArea?: number;
+  maxArea?: number;
+  bhk?: string;
+  verified?: boolean;
+  negotiable?: boolean;
+  possession?: string;
+  furnishing?: string;
+  facing?: string;
+  propertyAge?: string;
+  postedBy?: string;
+  amenities?: string;
+  sort?: string;
+  recentlySold?: boolean;
+  [key: string]: string | number | boolean | undefined;
+}
+
 export interface Property {
   id: string;
+  _id?: string;
+  createdAt?: string;
+  soldAt?: string;
+  media?: Array<{ url?: string }>;
   title: string;
   price: number;
   type: PropertyKind;
@@ -28,6 +58,24 @@ export interface Property {
   launchDate?: string;
   soldOut?: boolean;
   soldOn?: string;
+  /** Listing facts from the API specs (shown on B-04 when present). */
+  facing?: string;
+  furnishing?: string;
+  propertyAge?: string;
+  parking?: number;
+  totalFloors?: number;
+  highlights?: string[];
+  /** Time-bound offer: badge label, and an offer price shown with the old price struck through. */
+  offer?: PropertyOffer;
+}
+
+export interface PropertyOffer {
+  label: string;
+  /** Offer price; when absent the offer is a perk (e.g. free rooftop solar). */
+  price?: number;
+  perk?: string;
+  note?: string;
+  until?: string;
 }
 
 export interface PropertyType {

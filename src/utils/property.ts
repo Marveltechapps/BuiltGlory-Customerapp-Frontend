@@ -1,7 +1,48 @@
-import type { Property } from '../types/property';
 import type { PropertyView } from '../interfaces/PropertyView';
+import type { Property } from '../types/property';
 import { propertyTypeLabel } from '../config/catalog';
 import { timeAgo } from './format';
+
+type ListingSource = {
+  _id: string;
+  referenceId?: string | null;
+  title: string;
+  type: string;
+  status?: string;
+  price?: number;
+  specs?: Record<string, unknown>;
+  media?: {
+    photos?: Array<string | null | undefined>;
+    coverPhoto?: string | null;
+    floorPlanUrl?: string | null;
+    videoUrl?: string | null;
+    droneImageUrl?: string | null;
+    tour3dUrl?: string | null;
+  };
+  address?: {
+    locality?: string | null;
+    line1?: string | null;
+    line2?: string | null;
+    city?: string | null;
+    state?: string | null;
+    pincode?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+  };
+  amenities?: string[];
+  highlights?: string[];
+  description?: string;
+  isNegotiable?: boolean;
+  isFeatured?: boolean;
+  isUpcoming?: boolean;
+  launchDate?: string | null;
+  metrics?: { views?: number; enquiries?: number; savedCount?: number };
+  createdAt?: string | null;
+  soldAt?: string | null;
+  advantages?: { investment?: string[]; location?: string[]; connectivity?: string[] };
+  nearbyPlaces?: PropertyView['nearbyPlaces'];
+  savedByUsers?: Array<string | { toString(): string }>;
+};
 
 const num = (value: unknown): number | null => {
   if (value === null || value === undefined || value === '') return null;
@@ -35,24 +76,48 @@ function floorOf(specs: Record<string, unknown>): string | null {
   return floor ?? (total ? `G+${Math.max(Number(total) - 1, 0)}` : null);
 }
 
-export function toPropertyView(p: Property): PropertyView {
+function asListing(input: ListingSource | Property): ListingSource {
+  if (!('flatNo' in input)) return input;
+  return {
+    _id: input._id || input.id,
+    title: input.title,
+    type: input.type,
+    status: input.badge,
+    price: input.price,
+    address: {
+      city: input.city,
+      locality: input.location,
+      latitude: input.latitude,
+      longitude: input.longitude,
+    },
+    amenities: input.amenities,
+    media: { photos: input.images },
+    description: input.desc,
+    isNegotiable: input.negotiable,
+    createdAt: input.createdAt,
+    soldAt: input.soldAt,
+  };
+}
+
+export function toPropertyView(input: ListingSource | Property): PropertyView {
+  const p = asListing(input);
   const specs = (p.specs ?? {}) as Record<string, unknown>;
   const area = areaOf(specs);
   const bhkRaw = str(specs.bhk);
   const bhk = bhkRaw ? num(bhkRaw) : null;
-  const photos = (p.media?.photos ?? []).filter(Boolean);
+  const photos = (p.media?.photos ?? []).filter((item): item is string => Boolean(item));
   const cover = p.media?.coverPhoto;
   const images = cover ? [cover, ...photos.filter(u => u !== cover)] : photos;
   const a = p.address ?? {};
   return {
     id: p._id,
-    referenceId: p.referenceId,
+    referenceId: p.referenceId || p._id,
     title: p.title,
     type: p.type,
     typeTag: p.type.replace(/_/g, ' '),
     typeLabel: propertyTypeLabel(p.type),
-    status: p.status,
-    price: p.price,
+    status: p.status || 'available',
+    price: p.price || 0,
     pricePerSqft: area && p.price ? Math.round(p.price / area) : null,
     bhk,
     bhkLabel: bhkRaw,

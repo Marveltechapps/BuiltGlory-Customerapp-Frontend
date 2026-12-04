@@ -84,7 +84,7 @@ export const EMPTY_SELL_FORM: SellForm = {
   age: '',
   building: '',
   locality: '',
-  city: 'Chennai',
+  city: '',
   pin: '',
   ownership: 'Freehold',
   facing: 'East',

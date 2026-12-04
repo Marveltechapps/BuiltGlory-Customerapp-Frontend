@@ -3,7 +3,9 @@
 // memory for the session, since the app has no persistence layer.
 import { useEffect, useState } from 'react';
 import type { Property } from '../types/property';
+import { NRI_PLAN_LABEL, type NriChoice } from '../config/buyContent';
 import { getCachedProperty } from '../utils/propertyCache';
+import { readJson, writeJson } from '../utils/storage';
 
 /** Legacy prototype cadence; API-driven sell listings ignore this for stage progress. */
 export const J_AUTO = 6000;
@@ -261,7 +263,50 @@ export const jToggleCompare = (pid: string): boolean => {
   return true;
 };
 
+// ─── NRI mode ────────────────────────────────────────────────
+// NRI = signed up as NRI (S-06) or came in through NRI Services; everyone else gets a switch on the enquiry.
+let NRI_MODE = false;
+const nriSubs = new Set<(v: boolean) => void>();
+const NRI_KEY = 'bg.userType';
+
+export function setNriMode(v: boolean, persist = true) {
+  NRI_MODE = !!v;
+  nriSubs.forEach(fn => fn(NRI_MODE));
+  if (persist) void writeJson(NRI_KEY, NRI_MODE ? 'nri' : null);
+}
+
+export const nriModeOn = () => NRI_MODE;
+
+/** Restore NRI mode chosen on an earlier launch (S-06 user type or NRI Services). */
+export async function restoreNriMode() {
+  const t = await readJson<string | null>(NRI_KEY, null);
+  if (t === 'nri' && !NRI_MODE) setNriMode(true, false);
+}
+
+export function useNriMode(): boolean {
+  const [v, setV] = useState(NRI_MODE);
+  useEffect(() => {
+    nriSubs.add(setV);
+    setV(NRI_MODE);
+    return () => { nriSubs.delete(setV); };
+  }, []);
+  return v;
+}
+
+/** NRI choice on an enquiry: { plan: 'self' | 'maintain', services, country, dial }. */
+export const jSetNri = (pid: string, patch: Partial<NriChoice>) => jUpsertBuy(pid, b => ({
+  enquiry: { ...(b.enquiry || { at: Date.now() }), nri: { ...((b.enquiry && b.enquiry.nri) || {}), ...patch } },
+}));
+
+/** "NRI · Buy + Builtglory Maintenance" for an enquiry that carries an NRI choice. */
+export const nriNoteOf = (b?: BuyRecord | null): string => {
+  const n = b?.enquiry?.nri as NriChoice | undefined;
+  return n && n.plan ? 'NRI · ' + NRI_PLAN_LABEL[n.plan] : '';
+};
+
 // ─── Buy filters ─────────────────────────────────────────────
+/** Budget slider max, in lakhs (₹10 Cr). */
+export const BF_MAX = 1000;
 export interface BuyFilters {
   types: string[];
   budget: [number, number];
@@ -269,8 +314,32 @@ export interface BuyFilters {
   bhk: (number | string)[];
   sort: string;
   location: string;
+  /** Senior-friendly homes only (lift or ground floor). */
+  senior?: boolean;
+  amenities: string[];
+  /** Verified listings only. */
+  verified?: boolean;
 }
-export const BF_DEFAULT: BuyFilters = { types: [], budget: [10, 300], area: [0, 4000], bhk: [], sort: 'relevance', location: '' };
+// Web parity: locality/project search, max price (to ₹10 Cr), beds 1–5+, home type, amenities, verified only, senior-friendly.
+export const BF_DEFAULT: BuyFilters = { types: [], budget: [10, BF_MAX], area: [0, 4000], bhk: [], sort: 'relevance', location: '', senior: false, amenities: [], verified: false };
+export const BF_AMENITIES = ['Lift', 'Gym', 'Pool', 'Parking', 'Security', 'Power Backup'];
+export const BF_SORTS: [string, string][] = [['relevance', 'Relevance'], ['price-asc', 'Price (low to high)'], ['price-desc', 'Price (high to low)'], ['area', 'Largest area']];
+
+const LIFT_RE = /\b(lift|elevator)s?\b/i;
+const GROUND_RE = /^(g|ground|0)\b/i;
+/**
+ * Senior-friendly = step-free access: a lift in the amenities or a ground-floor home.
+ * The API has no senior-specific field, so this is derived from listing data.
+ */
+export const isSeniorFriendly = (p: Pick<Property, 'amenities' | 'floor'>): boolean =>
+  (p.amenities || []).some(a => LIFT_RE.test(a)) || GROUND_RE.test(String(p.floor || '').trim());
+/** Short access note for senior buyers, e.g. "Lift · ground floor". */
+export const seniorAccessNote = (p: Pick<Property, 'amenities' | 'floor'>): string =>
+  [
+    (p.amenities || []).some(a => LIFT_RE.test(a)) && 'Lift',
+    GROUND_RE.test(String(p.floor || '').trim()) && 'Ground floor',
+  ].filter(Boolean).join(' · ');
+
 let BF: BuyFilters = { ...BF_DEFAULT };
 const bfSubs = new Set<(f: BuyFilters) => void>();
 
@@ -278,9 +347,9 @@ export function getBF(): BuyFilters {
   return BF;
 }
 
-export function setBF(v: BuyFilters) {
-  BF = v;
-  bfSubs.forEach(f => f(v));
+export function setBF(v: Partial<BuyFilters>) {
+  BF = { ...BF_DEFAULT, ...v };
+  bfSubs.forEach(fn => fn(BF));
 }
 
 export function useBF(): BuyFilters {
@@ -293,34 +362,44 @@ export function useBF(): BuyFilters {
   return f;
 }
 
-export const bfCount = (f: BuyFilters) => (f.types.length ? 1 : 0) + ((f.budget[0] !== 10 || f.budget[1] !== 300) ? 1 : 0)
-  + ((f.area[0] !== 0 || f.area[1] !== 4000) ? 1 : 0) + (f.bhk.length ? 1 : 0) + (f.sort !== 'relevance' ? 1 : 0) + (f.location.trim() ? 1 : 0);
+type BuyGo = (screen: 'buyList' | 'organic', ctx?: Record<string, unknown>) => void;
 
-const daysAgo = (s: string) => {
-  const m = String(s || '').match(/(\d+)\s*(day|week|month)/);
-  if (!m) return 0;
-  return +m[1] * (m[2] === 'week' ? 7 : m[2] === 'month' ? 30 : 1);
+/**
+ * Buy-side category routing (Home, Search, B-01): NRI Services opens the normal Buy results in NRI mode,
+ * Senior Citizen opens senior-friendly homes, Organic Home opens OR-01 on the Homes tab,
+ * any other type filters the results to that type.
+ */
+export const openBuyType = (go: BuyGo, type: string) => {
+  if (type === 'nri') { setBF({ ...BF_DEFAULT }); setNriMode(true); go('buyList', { type: 'all', nri: true }); return; }
+  if (type === 'senior') { setBF({ ...BF_DEFAULT, senior: true }); go('buyList', { type: 'all' }); return; }
+  if (type === 'organic') { go('organic', { sub: 'homes' }); return; }
+  setBF({ ...BF_DEFAULT, types: [type] });
+  go('buyList', { type: 'all' });
 };
 
-export const applyBF = (list: Property[], f: BuyFilters): Property[] => {
+/** Home / Search box: a search for "organic" opens OR-01 on the Homes tab, anything else the Buy results. */
+export const searchBuy = (go: BuyGo, q: string) => {
+  if (/organic/i.test(q)) { go('organic', { sub: 'homes' }); return; }
+  setBF({ ...BF_DEFAULT, location: q });
+  go('buyList', { type: 'all', q });
+};
+
+/** Filters behind the "More" pill: amenities, verified only, senior-friendly. */
+export const bfMoreCount = (f: BuyFilters) => (f.amenities || []).length + (f.verified ? 1 : 0) + (f.senior ? 1 : 0);
+export const bfCount = (f: BuyFilters) => f.types.length + f.bhk.length + bfMoreCount(f) + (f.budget[1] < BF_MAX ? 1 : 0) + (f.location.trim() ? 1 : 0);
+
+export const applyBF = (list: Property[], f: BuyFilters, typeLabel: (t: string) => string = t => t): Property[] => {
   const q = f.location.trim().toLowerCase();
   const r = list.filter(p =>
     (!f.types.length || f.types.includes(p.type)) &&
-    p.price >= f.budget[0] * 1e5 && (f.budget[1] >= 300 || p.price <= f.budget[1] * 1e5) &&
-    p.area >= f.area[0] && (f.area[1] >= 4000 || p.area <= f.area[1]) &&
+    p.price >= f.budget[0] * 1e5 && (f.budget[1] >= BF_MAX || p.price <= f.budget[1] * 1e5) &&
     (!f.bhk.length || f.bhk.some(b => (b === '5+' ? p.bhk >= 5 : p.bhk === b))) &&
-    (!q || (p.location + ' ' + p.city + ' ' + p.title).toLowerCase().includes(q)));
+    (!f.senior || isSeniorFriendly(p)) &&
+    (!f.verified || p.verified) &&
+    (!(f.amenities || []).length || f.amenities.every(a => (p.amenities || []).some(x => x.toLowerCase() === a.toLowerCase()))) &&
+    (!q || [p.title, p.location, p.city, typeLabel(p.type)].join(' ').toLowerCase().includes(q)));
   if (f.sort === 'price-asc') r.sort((a, b) => a.price - b.price);
   if (f.sort === 'price-desc') r.sort((a, b) => b.price - a.price);
-  if (f.sort === 'new') r.sort((a, b) => daysAgo(a.posted) - daysAgo(b.posted));
+  if (f.sort === 'area') r.sort((a, b) => b.area - a.area);
   return r;
 };
-
-export const QUICK: Record<string, (p: Property) => boolean> = {
-  Verified: p => p.verified,
-  'Under ₹1Cr': p => p.price < 1e7,
-  '3+ BHK': p => p.bhk >= 3,
-  Negotiable: p => p.negotiable,
-};
-
-export const applyQuick = (list: Property[], chips: Set<string>) => list.filter(p => [...chips].every(c => !QUICK[c] || QUICK[c](p)));

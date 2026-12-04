@@ -1,68 +1,62 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { StatusHero } from '../../components/hero/StatusHero';
 import { Icon } from '../../components/icons/Icon';
+import { NriChoiceCard } from '../../components/journey/BuyPanels';
 import { Grid } from '../../components/layout/Grid';
 import { Screen } from '../../components/layout/Screen';
 import { Btn } from '../../components/ui/Btn';
-import { Press } from '../../components/ui/Press';
 import { T } from '../../components/ui/T';
+import type { NriChoice } from '../../config/buyContent';
 import type { ScreenProps } from '../../navigation/types';
 import { colors } from '../../theme';
 
-const NEXT = ['Advisor calls within 1 hour', 'Answers on price, documents and loans', 'Status updates in My Enquiries'];
-
-/** B-11 Enquiry submitted */
+/** B-11 Enquiry submitted (with the NRI choice when made). */
 export function EnquirySuccessScreen({ go, ctx }: ScreenProps) {
   const p = ctx?.p;
-  const isNRI: boolean = ctx?.isNRI || false;
+  const nri: NriChoice | null = ctx?.nri || null;
+  const steps = [
+    'Advisor calls within 1 hour',
+    nri ? 'Video tour and documents shared online' : 'Property details & documents shared',
+    'Site visit unlocked for this property',
+    ...(nri && nri.plan === 'maintain' ? ['After registration, keys handed to Builtglory for maintenance'] : []),
+  ];
   return (
     <Screen fill>
-      <View style={styles.center}>
-        <View style={styles.inner}>
-          <StatusHero icon="check" tone="success" />
-          <T display s={22} w={700} align="center">Enquiry submitted!</T>
-          <T s={13} c={colors.ink500} lh={1.625} align="center" style={styles.sub}>
-            Our advisor will call you within an hour. Track its progress in My Enquiries.
-          </T>
-          <View style={styles.next}>
-            <T s={11} w={600} upper ls={0.05} c={colors.ink500}>What happens next</T>
-            {NEXT.map(t => (
-              <View key={t} style={styles.nextRow}>
-                <Icon name="check-circle" size={14} color="#1A6FFF" />
-                <T s={12.5}>{t}</T>
-              </View>
-            ))}
-          </View>
-          <Btn full style={styles.mt24} icon="inbox" onPress={() => go('myEnquiries')}>Go to My Enquiries</Btn>
-          <Grid cols={2} gap={8} style={styles.mt8}>
-            <Btn variant="outline" size="sm" full onPress={() => go('home')}>Home</Btn>
-            <Btn variant="outline" size="sm" full onPress={() => go('propertyDetail', p ? { p } : undefined)}>View Property</Btn>
-          </Grid>
-          <Press onPress={() => go('visitCalendar', p ? { p, isNRI } : undefined)} style={styles.schedule}>
-            <Icon name="calendar" size={13} color="#1A6FFF" />
-            <T s={12.5} w={600} c={colors.brand600}>Want to see it in person? Schedule a visit separately</T>
-          </Press>
-          {isNRI && (
-            <Pressable onPress={() => go('nriVideoCall', { p, isNRI })} style={({ pressed }) => [styles.nri, { backgroundColor: pressed ? colors.blue700 : colors.blue600 }]}>
-              <Icon name="video" size={15} color="white" />
-              <T s={13} w={600} c="#FFFFFF">NRI Video Call Schedule</T>
-            </Pressable>
-          )}
+      <View style={styles.body}>
+        <StatusHero icon="check" tone="success" />
+        <T display s={22} w={700} align="center">Enquiry submitted!</T>
+        <T s={13} c={colors.ink500} lh={1.625} align="center" style={styles.sub}>
+          Our advisor will call you within an hour. Track it anytime in My Enquiries.
+        </T>
+        {nri && <View style={styles.card}><NriChoiceCard nri={nri} compact /></View>}
+        <View style={styles.next}>
+          <T s={11} w={600} upper ls={0.05} c={colors.ink500}>What happens next</T>
+          {steps.map(t => (
+            <View key={t} style={styles.nextRow}>
+              <Icon name="circle-check" size={15} color="#1A6FFF" />
+              <T s={12.5} c={colors.ink700} style={styles.flex1}>{t}</T>
+            </View>
+          ))}
         </View>
+        <Btn full style={styles.mt24} icon="inbox" onPress={() => go('myEnquiries')}>View My Enquiries</Btn>
+        <Grid cols={2} gap={8} style={styles.mt8}>
+          <Btn variant="outline" size="sm" full onPress={() => go('propertyDetail', p ? { p } : undefined)}>View Property</Btn>
+          <Btn variant="outline" size="sm" full icon="calendar" onPress={() => go('visitCalendar', p ? { p } : undefined)}>Schedule a Visit</Btn>
+        </Grid>
+        {nri && <Btn variant="ghost" size="sm" full icon="video" style={styles.mt8} onPress={() => go('nriVideoCall', { p, isNRI: true })}>Schedule an NRI video tour</Btn>}
       </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
-  inner: { width: '100%', alignItems: 'center' },
-  sub: { marginTop: 8, maxWidth: 250 },
+  flex1: { flex: 1, minWidth: 0 },
+  body: { flex: 1, paddingHorizontal: 24, paddingTop: 16, alignItems: 'center' },
+  sub: { marginTop: 8, maxWidth: 260 },
+  card: { marginTop: 20, alignSelf: 'stretch' },
   mt8: { marginTop: 8, alignSelf: 'stretch' },
   mt24: { marginTop: 24 },
-  next: { marginTop: 24, padding: 12, backgroundColor: colors.ink50, borderRadius: 14, alignSelf: 'stretch', gap: 8 },
+  next: { marginTop: 16, padding: 16, backgroundColor: colors.ink50, borderRadius: 8, alignSelf: 'stretch', gap: 8 },
   nextRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  schedule: { marginTop: 12, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  nri: { width: '100%', marginTop: 8, height: 40, borderRadius: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
 });

@@ -10,6 +10,8 @@ export const STORAGE_KEYS = {
   filterPreset: 'bg.filterPreset',
   recentlyViewed: 'bg.recentlyViewed',
   sellerAvailability: 'bg.sellerAvailability',
+  navStack: 'bg.navStack',
+  fcmToken: 'bg.fcmToken',
 } as const;
 
 export async function readJson<T>(key: string, fallback: T): Promise<T> {

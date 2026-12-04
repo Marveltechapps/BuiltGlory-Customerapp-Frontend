@@ -51,7 +51,7 @@ describe('sell flow payloads', () => {
     expect(payload.address).toEqual({
       street: 'Sunrise Heights',
       locality: 'Adyar',
-      city: 'Chennai',
+      city: undefined,
       pincode: '600020',
     });
     expect(payload.specifications).toMatchObject({

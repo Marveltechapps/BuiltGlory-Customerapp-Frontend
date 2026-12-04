@@ -80,8 +80,8 @@ async function loadCounts(signal: AbortSignal) {
     getUnreadCount(signal),
   ]);
   return {
-    enquiries: enquiries.meta.total,
-    listings: listings.meta.total,
+    enquiries: enquiries.meta?.total ?? 0,
+    listings: listings.meta?.total ?? 0,
     unread: unread.count,
   };
 }

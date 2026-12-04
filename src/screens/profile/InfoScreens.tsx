@@ -75,17 +75,18 @@ export function OffersScreen({ back }: ScreenProps) {
                 </View>
                 <T s={12} c={colors.ink500}>{o.sub || o.body || ''}</T>
                 <Press onPress={() => { buzz(); setClaimed(c => c.includes(o.id) ? c : [...c, o.id]); }} style={styles.claim}>
-                  <T s={12} w={700} c={colors.brand600}>{claimed.includes(o.id) ? 'Saved' : 'View offer'}</T>
+                  <T s={12} w={700} c={colors.brand600}>{claimed.includes(o.id) ? 'Claimed' : 'Claim offer'}</T>
                   <Icon name={claimed.includes(o.id) ? 'check' : 'arrow-right'} size={12} color={colors.brand600} />
                 </Press>
               </View>
             </View>
           ))
-        ) : (
+        ) : null}
+        {!loading && (
           <View style={styles.soon}>
             <Icon name="gift" size={28} color="#94A3B8" style={styles.mb8} />
-            <T s={13} w={500} c={colors.ink700} align="center">No offers available right now</T>
-            <T s={11} c={colors.ink500} align="center" style={styles.mt4}>Check back later or enable notifications for new deals</T>
+            <T s={13} w={500} c={colors.ink700} align="center">More offers coming soon</T>
+            <T s={11} c={colors.ink500} align="center" style={styles.mt4}>Enable notifications to be the first to know</T>
           </View>
         )}
         {err ? <T s={12} c={colors.rose600} align="center" style={styles.mt4}>{err}</T> : null}

@@ -12,7 +12,7 @@ import { SegmentedSwipe } from '../../components/ui/Gestures';
 import { buzz, Press } from '../../components/ui/Press';
 import { ProgressBar } from '../../components/ui/Progress';
 import { T } from '../../components/ui/T';
-import { BUY_STAGES, SELL_STAGES, buyStage, jCompleteVisit, jFind, sellStage, useJ, useTick } from '../../context/journeyStore';
+import { BUY_STAGES, SELL_STAGES, buyStage, jCompleteVisit, jFind, nriNoteOf, sellStage, useJ, useTick } from '../../context/journeyStore';
 import type { ScreenProps } from '../../navigation/types';
 import { colors, elev, ring } from '../../theme';
 import { formatDayTime } from '../../utils/dates';
@@ -52,6 +52,12 @@ export function MyEnquiriesScreen({ go, back, onNav }: ScreenProps) {
                     <Badge color={col}>{lab}</Badge>
                   </View>
                   <T s={11.5} c={colors.ink500} truncate style={styles.mt2}>{p.location} · {formatDayTime(b.created)}</T>
+                  {nriNoteOf(b) ? (
+                    <View style={styles.nriChip}>
+                      <Icon name="globe" size={11} color="#1259D4" />
+                      <T s={11} w={700} c={colors.brand700}>{nriNoteOf(b)}</T>
+                    </View>
+                  ) : null}
                   {!b.cancelled && (
                     <View style={styles.segments}>
                       {BUY_STAGES.map((_, i) => <View key={i} style={[styles.segment, { backgroundColor: i < st || st >= 9 ? colors.emerald400 : i === st ? colors.brand500 : colors.ink100 }]} />)}
@@ -119,7 +125,7 @@ export function MyVisitsScreen({ go, back, onNav }: ScreenProps) {
                 </View>
                 <View style={styles.flex1}>
                   <T s={13.5} w={700} truncate>{p.title}</T>
-                  <T s={11.5} c={colors.ink500} truncate>{p.location} · {v.slot}</T>
+                  <T s={11.5} c={colors.ink500} truncate>With your Builtglory advisor · {v.slot}</T>
                   <T s={11} c={colors.ink400} style={styles.mt2}>Ref #{v.ref}{v.rescheduled ? ' · Rescheduled' : ''}</T>
                 </View>
                 <Badge color={up ? 'brand' : v.status === 'completed' ? 'green' : 'rose'}>{up ? 'Upcoming' : v.status === 'completed' ? 'Visited' : 'Cancelled'}</Badge>
@@ -168,7 +174,7 @@ export function MyDealsScreen({ go, back, onNav }: ScreenProps) {
             action={
               <View style={styles.emptyActions}>
                 <Btn variant="outline" onPress={() => go('myEnquiries')}>My enquiries</Btn>
-                <Btn onPress={() => go('myListings')}>My listings</Btn>
+                <Btn onPress={() => go('myListings')}>Sell history</Btn>
               </View>
             } />
         ) : list.map(d => (
@@ -201,6 +207,7 @@ export function MyDealsScreen({ go, back, onNav }: ScreenProps) {
 }
 
 const styles = StyleSheet.create({
+  nriChip: { marginTop: 4, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.brand50, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
   flex1: { flex: 1, minWidth: 0 },
   center: { alignItems: 'center' },
   selfCenter: { alignSelf: 'center' },

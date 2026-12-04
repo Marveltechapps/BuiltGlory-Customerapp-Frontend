@@ -1,21 +1,24 @@
 import React, { Children, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { colors, elev, ring } from '../../theme';
+import { useTheme } from '../../theme/ThemeContext';
 import { Icon } from '../icons/Icon';
 import { T } from '../ui/T';
 
 /** White card holding grouped content (rounded-2xl, ring, elev-1, p-4). */
 export function Card({ children, style, pad = 16 }: { children?: React.ReactNode; style?: StyleProp<ViewStyle>; pad?: number }) {
-  return <View style={[styles.card, { padding: pad }, style]}>{children}</View>;
+  const theme = useTheme();
+  return <View style={[styles.card, { padding: pad, backgroundColor: theme.surface }, style]}>{children}</View>;
 }
 
 /** Settings-style inset group with an optional label and footer. */
 export function InsetGroup({ label, children, footer, style }: { label?: React.ReactNode; children?: React.ReactNode; footer?: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  const theme = useTheme();
   const items = Children.toArray(children).filter(Boolean);
   return (
     <View style={style}>
-      {label ? <T s={11} w={700} upper ls={0.07} c={colors.ink400} style={styles.groupLabel}>{label}</T> : null}
-      <View style={styles.group}>
+      {label ? <T s={11} w={700} upper ls={0.07} c={theme.muted} style={styles.groupLabel}>{label}</T> : null}
+      <View style={[styles.group, { backgroundColor: theme.surface }]}>
         {items.map((c, i) => (
           <View key={i} style={i > 0 ? styles.divider : null}>{c}</View>
         ))}
@@ -48,6 +51,7 @@ export interface RowProps {
 
 /** Menu row: tinted icon tile, label + sub, value, trailing element or chevron. */
 export function Row({ icon, iconTone = 'brand', label, sub, value, onPress, chevron = true, danger, trailing }: RowProps) {
+  const theme = useTheme();
   const tone = danger ? tones.rose : tones[iconTone];
   const body = (
     <>
@@ -57,8 +61,8 @@ export function Row({ icon, iconTone = 'brand', label, sub, value, onPress, chev
         </View>
       ) : null}
       <View style={styles.rowText}>
-        <T s={14} w={600} c={danger ? colors.rose600 : colors.ink900} truncate>{label}</T>
-        {sub ? <T s={11.5} c={colors.ink500} truncate style={styles.mt2}>{sub}</T> : null}
+        <T s={14} w={600} c={danger ? colors.rose600 : theme.text} truncate>{label}</T>
+        {sub ? <T s={11.5} c={theme.muted} truncate style={styles.mt2}>{sub}</T> : null}
       </View>
       {value ? <T s={12.5} c={colors.ink500}>{value}</T> : null}
       {trailing}

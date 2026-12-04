@@ -131,9 +131,19 @@ export interface PropertyApi {
   metrics?: PropertyMetricsApi;
   builder?: string;
   rating?: number;
+  /** Time-bound offer on the listing (not sent by the API yet; cards show it when present). */
+  offer?: PropertyOfferApi | null;
   soldAt?: string | null;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface PropertyOfferApi {
+  label?: string;
+  price?: number;
+  perk?: string;
+  note?: string;
+  until?: string;
 }
 
 export type UserRole = 'buyer' | 'seller' | 'both';
@@ -145,8 +155,8 @@ export interface BankDetailsApi {
   bankName?: string;
   accountNumberLast4?: string;
   ifsc?: string;
-  branch?: string;
-  upiId?: string;
+  branch?: string | null;
+  upiId?: string | null;
 }
 
 export interface NotificationChannelPrefs {
@@ -167,7 +177,7 @@ export interface UserApi {
   name?: string;
   mobileNumber?: string;
   phone?: string;
-  email?: string;
+  email?: string | null;
   role?: UserRole;
   userType?: UserType;
   city?: string;
@@ -175,6 +185,9 @@ export interface UserApi {
   latitude?: number;
   longitude?: number;
   profilePhoto?: string | null;
+  hasPassword?: boolean;
+  isVerified?: boolean;
+  passwordUpdatedAt?: string | null;
   kycStatus?: KycStatus;
   bankDetails?: BankDetailsApi;
   notificationPreferences?: NotificationPreferencesApi;

@@ -30,8 +30,8 @@ export function MapViewScreen({ params }: ScreenProps<'mapView'>) {
     signal =>
       listProperties(toPropertyQuery(filters, 1, 50), signal).then(r => {
         const list = r.data.map(toPropertyView);
-        return focus && !list.some(p => p.id === focus.id)
-          ? [focus, ...list]
+        return focus?.id && !list.some(p => p.id === focus.id)
+          ? [toPropertyView(focus), ...list]
           : list;
       }),
     [key, focus?.id],

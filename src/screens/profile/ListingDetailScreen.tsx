@@ -14,7 +14,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useNav, useRefocus } from '../../navigation/NavContext';
 import type { ScreenName, ScreenProps } from '../../navigation/types';
 import type { AcquisitionStage, SellerActivity } from '../../types/sellRequest';
-import type { User } from '../../types/user';
+import type { SessionUser } from '../../lib/session';
 import { palette, tw } from '../../theme';
 import { formatDateTime, formatINR, groupIN } from '../../utils/format';
 import {
@@ -53,7 +53,7 @@ const ACCEPTED = [
 ];
 
 /** The 13-step seller pipeline, derived from the seller activity. Only the first non-done step is "current". */
-function pipeline(a: SellerActivity, user: User | null): PipelineStep[] {
+function pipeline(a: SellerActivity, user: SessionUser | null): PipelineStep[] {
   const req = a.sellRequest;
   const idx = a.acquisition?.stage ? STAGES.indexOf(a.acquisition.stage) : -1;
   const review = verificationSteps(a);

@@ -1,6 +1,6 @@
 import { mapPropertyTypeId } from '../api/mappers';
 import type { PropertyListFilters } from '../services/properties.service';
-import type { BuyFilters } from '../context/journeyStore';
+import { BF_MAX, type BuyFilters } from '../context/journeyStore';
 
 export function mapUiSortToApi(sort?: string): PropertyListFilters['sort'] {
   switch (sort) {
@@ -13,6 +13,7 @@ export function mapUiSortToApi(sort?: string): PropertyListFilters['sort'] {
       return 'newest';
     case 'oldest':
       return 'oldest';
+    // 'area' (largest first) has no API sort: results are sorted on the device.
     default:
       return 'relevance';
   }
@@ -23,10 +24,12 @@ export function filtersFromBuyFilters(
   f: BuyFilters,
   fallbackType?: string,
 ): PropertyListFilters {
+  // 'all' and 'senior' are browse modes, not API property types.
+  const fb = fallbackType && fallbackType !== 'all' && fallbackType !== 'senior' ? fallbackType : undefined;
   const types = f.types.length
     ? f.types
-    : fallbackType
-      ? [fallbackType]
+    : fb
+      ? [fb]
       : [];
   const q = f.location.trim();
   const params: PropertyListFilters = {
@@ -38,11 +41,13 @@ export function filtersFromBuyFilters(
     params.locality = q;
   }
   if (f.budget[0] !== 10) params.minPrice = f.budget[0] * 1e5;
-  if (f.budget[1] < 300) params.maxPrice = f.budget[1] * 1e5;
+  if (f.budget[1] < BF_MAX) params.maxPrice = f.budget[1] * 1e5;
   if (f.area[0] > 0) params.minArea = f.area[0];
   if (f.area[1] < 4000) params.maxArea = f.area[1];
   if (f.bhk.length) {
     params.bhk = f.bhk.map(b => (b === '5+' ? '5' : String(b))).join(',');
   }
+  if (f.verified) params.verified = true;
+  if (f.amenities?.length) params.amenities = f.amenities.join(',');
   return params;
 }

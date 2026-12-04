@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { colors, type } from '../../theme';
+import { useTheme } from '../../theme/ThemeContext';
 import { Icon } from '../icons/Icon';
 import { T } from './T';
 
@@ -30,16 +31,17 @@ export interface InputProps extends TextInputProps {
 /** Text input with the design's focus ring (brand border + 4px soft ring). */
 export function Input({ icon, prefix, containerStyle, right, onFocus, onBlur, style, ...rest }: InputProps) {
   const [focus, setFocus] = useState(false);
+  const theme = useTheme();
   return (
-    <View style={[styles.box, focus && styles.focus, containerStyle]}>
-      {icon ? <Icon name={icon} size={16} color={colors.ink400} /> : null}
-      {prefix ? <T s={14} w={500} c={colors.ink500} lh={1.4286}>{prefix}</T> : null}
+    <View style={[styles.box, { backgroundColor: theme.input, borderColor: theme.border }, focus && styles.focus, containerStyle]}>
+      {icon ? <Icon name={icon} size={16} color={theme.muted} /> : null}
+      {prefix ? <T s={14} w={500} c={theme.muted} lh={1.4286}>{prefix}</T> : null}
       <TextInput
-        placeholderTextColor={colors.ink400}
+        placeholderTextColor={theme.muted}
         {...rest}
         onFocus={e => { setFocus(true); onFocus?.(e); }}
         onBlur={e => { setFocus(false); onBlur?.(e); }}
-        style={[styles.input, style]}
+        style={[styles.input, { color: theme.text }, style]}
       />
       {right}
     </View>

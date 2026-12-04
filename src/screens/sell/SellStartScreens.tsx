@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../../components/icons/Icon';
 import { TileMap } from '../../components/TileMap';
-import { readCurrentPosition } from '../../utils/geolocation';
+import { locationFailureMessage, readLocation } from '../../utils/geolocation';
 import { SellHeader, TextIn } from '../../components/journey/SellParts';
 import { DockBar } from '../../components/layout/AppScreen';
 import { Grid } from '../../components/layout/Grid';
@@ -35,7 +35,7 @@ export function SellTypeScreen({ go, back }: ScreenProps) {
         <T display s={22} w={700}>What Would You Like to Sell?</T>
         <T s={14} c={colors.ink500} style={styles.mt4}>Select property type to get started</T>
       </View>
-      <PropertyTypeGrid onSelect={type => { sdSet({ type }); go('sellIntent', { type }); }} accentColor="#059669" hover={{ border: colors.emerald300, bg: colors.emerald50 }} />
+      <PropertyTypeGrid onSelect={type => { sdSet({ type }); go('sellIntent', { type }); }} />
       <View style={styles.section}>
         <T display s={14} w={600} style={styles.mb8}>Need Help?</T>
         <View style={styles.helpCard}>
@@ -98,7 +98,7 @@ export function SellIntentScreen({ go, back, ctx }: ScreenProps) {
   const t = (PROPERTY_TYPES.find(x => x.id === type) || { label: '' }).label || 'property';
   return (
     <Screen footer={<DockBar legacy><Btn full disabled={!valid} onPress={next}>Continue</Btn></DockBar>}>
-      <SellHeader step={1} back={back} title="Seller details" sub={`Selling ${/^[aeiou]/i.test(t) ? 'an' : 'a'} ${t}`} />
+      <SellHeader step={1} back={back} title="Seller details" sub={type === 'senior' ? 'Senior Citizen assisted selling' : `Selling ${/^[aeiou]/i.test(t) ? 'an' : 'a'} ${t}`} />
       <View style={styles.form}>
         <TextIn label="Seller name" required placeholder="As on ownership documents" value={d.name} onChangeText={v => up('name', v)} onBlur={() => setTouched(x => ({ ...x, name: true }))} error={touched.name && errs.name} />
         <Field label="Phone" hint="From your account">
@@ -155,7 +155,7 @@ export function SelectField({ value, options, onChange, placeholder }: { value: 
 /** SL-02 Property address */
 export function SellAddressScreen({ go, back, ctx }: ScreenProps) {
   const SD = getSD();
-  const [d, setD] = useState(SD.address || { door: '', street: '', area: '', city: 'Chennai', state: 'Tamil Nadu', pin: '', landmark: '', pinned: false, latitude: undefined as number | undefined, longitude: undefined as number | undefined });
+  const [d, setD] = useState(SD.address || { door: '', street: '', area: '', city: '', state: '', pin: '', landmark: '', pinned: false, latitude: undefined as number | undefined, longitude: undefined as number | undefined });
   const [tried, setTried] = useState(false);
   const [geoBusy, setGeoBusy] = useState(false);
   const [geoErr, setGeoErr] = useState('');
@@ -178,8 +178,12 @@ export function SellAddressScreen({ go, back, ctx }: ScreenProps) {
     setGeoBusy(true);
     setGeoErr('');
     try {
-      const position = await readCurrentPosition();
-      if (position) {
+      const position = await readLocation();
+      if (!position.ok && !d.city.trim()) {
+        setGeoErr(locationFailureMessage(position.reason));
+        return;
+      }
+      if (position.ok) {
         const geo = await geoService.reverseGeocode(position.coords.latitude, position.coords.longitude);
         setD((x: Record<string, unknown>) => ({
           ...x,

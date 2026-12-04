@@ -3,6 +3,7 @@ import { Platform, type TextStyle } from 'react-native';
 // Bundled from assets/fonts. File names match PostScript names so the same
 // fontFamily works on Android (file name) and iOS (PostScript name).
 export const fonts = {
+  regular: 'Inter-Regular',
   sans: {
     400: 'Inter-Regular',
     500: 'Inter-Medium',
@@ -20,6 +21,13 @@ export const fonts = {
 } as const;
 
 export type Weight = 400 | 500 | 600 | 700 | 800 | 900;
+export type FontWeightKey = Weight;
+export const BODY_LEADING = 1.5;
+export const DISPLAY_TRACKING_EM = -0.021;
+
+export function fontFor(weight: FontWeightKey, display = false): string {
+  return fontFamily(weight, display);
+}
 
 export function fontFamily(weight: Weight = 400, display = false): string {
   if (display) {

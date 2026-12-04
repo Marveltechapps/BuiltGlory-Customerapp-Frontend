@@ -1,5 +1,23 @@
-import type { RefObject } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import type { View } from 'react-native';
+
+// Whether the coach-mark overlay is showing: Home holds its hero banner on slide 1 meanwhile,
+// since the first step spotlights the search box.
+let coachOpen = false;
+const coachSubs = new Set<(open: boolean) => void>();
+export function setCoachOpen(open: boolean) {
+  coachOpen = open;
+  coachSubs.forEach(fn => fn(open));
+}
+export function useCoachOpen(): boolean {
+  const [open, setOpen] = useState(coachOpen);
+  useEffect(() => {
+    coachSubs.add(setOpen);
+    setOpen(coachOpen);
+    return () => { coachSubs.delete(setOpen); };
+  }, []);
+  return open;
+}
 
 // Screen rectangles of the Home elements the coach marks spotlight.
 // Home registers the views; the overlay re-measures them when it opens.

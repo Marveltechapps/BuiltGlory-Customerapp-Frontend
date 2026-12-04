@@ -23,7 +23,10 @@ export const Icon = memo(function Icon({ name, size = 20, color = '#0F172A', str
     <Svg width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" style={style}>
       {node.map(([tag, attrs], i) => {
         const El = tags[tag as keyof typeof tags] as React.ComponentType<Record<string, unknown>> | undefined;
-        return El ? <El key={i} {...attrs} /> : null;
+        if (!El) return null;
+        // Lucide marks small dots as fill="currentColor": draw them in the stroke colour.
+        const a = (attrs as Record<string, unknown>).fill === 'currentColor' ? { ...attrs, fill: color } : attrs;
+        return <El key={i} {...a} />;
       })}
     </Svg>
   );

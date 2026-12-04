@@ -1,4 +1,5 @@
 import { mapPropertyTypeId } from '../api/mappers';
+import { seniorPropType } from '../config/sampleData';
 import type { MyListing } from '../config/myListings';
 import type { ListingRecord } from '../context/journeyStore';
 import type { SellDraft } from '../context/sellStore';
@@ -33,7 +34,10 @@ export function buildSellWizardPayload(
       : undefined);
 
   const payload: SellWizardPayload = {
-    propertyType: mapPropertyTypeId(String(SD.type || 'apartment')),
+    // Senior Citizen selling lists the property under the type the seller picked on SL-04.
+    propertyType: mapPropertyTypeId(
+      SD.type === 'senior' ? seniorPropType(String(details.propType || '')) || 'apartment' : String(SD.type || 'apartment'),
+    ),
     propertyTitle: String(details.title || '') || undefined,
     askingPrice: asking && !Number.isNaN(asking) ? asking : undefined,
     negotiable:

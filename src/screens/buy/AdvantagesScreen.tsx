@@ -25,25 +25,25 @@ export function AdvantagesScreen({ params }: ScreenProps<'advantages'>) {
   const nav = useNav();
   const p = params.property;
   const rows: AdvRow[] = [
-    ...p.advantages.investment.map(t => ({
+    ...p.advantages.investment.map((t: string) => ({
       icon: 'trending-up' as IconName,
       color: '#10B981',
       title: t,
       body: 'Investment potential',
     })),
-    ...p.advantages.location.map(t => ({
+    ...p.advantages.location.map((t: string) => ({
       icon: 'map-pin' as IconName,
       color: '#1A6FFF',
       title: t,
       body: 'Location advantage',
     })),
-    ...p.advantages.connectivity.map(t => ({
+    ...p.advantages.connectivity.map((t: string) => ({
       icon: 'train' as IconName,
       color: '#8B5CF6',
       title: t,
       body: 'Connectivity',
     })),
-    ...p.nearbyPlaces.map(n => {
+    ...p.nearbyPlaces.map((n: { type?: string; name?: string; distance?: string }) => {
       const key = Object.keys(NEARBY_ICONS).find(k =>
         (n.type ?? '').toLowerCase().includes(k),
       );

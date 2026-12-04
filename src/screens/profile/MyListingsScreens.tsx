@@ -1,37 +1,32 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Icon } from '../../components/icons/Icon';
 import { AppScreen } from '../../components/layout/AppScreen';
 import { PhotoPlaceholder } from '../../components/PhotoPlaceholder';
-import { Badge } from '../../components/ui/Badge';
+import { Grid } from '../../components/layout/Grid';
+import { typeLabelOf } from '../../components/PropertyCard';
+import { Badge, type BadgeColor } from '../../components/ui/Badge';
 import { Btn } from '../../components/ui/Btn';
-import { Chip } from '../../components/ui/Chip';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { SwipeAction } from '../../components/ui/Gestures';
+import { DragSheet } from '../../components/ui/Sheet';
 import { Stagger } from '../../components/ui/Motion';
 import { buzz, Press } from '../../components/ui/Press';
 import { T } from '../../components/ui/T';
-import { SELL_STEPS, type MyListing } from '../../config/myListings';
+import { SELL_STEPS } from '../../config/myListings';
 import { deleteDraft, getDrafts, setDrafts, type Draft } from '../../context/draftStore';
-import { jUpsertListing } from '../../context/journeyStore';
+import { SELL_STAGES, jUpsertListing } from '../../context/journeyStore';
 import { sdSet } from '../../context/sellStore';
 import type { ScreenName, ScreenProps } from '../../navigation/types';
 import * as sellRequests from '../../services/sellRequests.service';
+import type { SellRequestApi } from '../../services/sellRequests.service';
 import { colors, elev, ring } from '../../theme';
-import { MONTHS } from '../../utils/dates';
+import { formatDateShort } from '../../utils/dates';
 import { errorMessage } from '../../utils/errorMessage';
-import { formatINR } from '../../utils/format';
-import { listingRecordFromSellRequest, mapSellRequestToMyListing } from '../../utils/sellApi';
+import { formatINR, groupIN } from '../../utils/format';
+import { listingRecordFromSellRequest, mapSellRequestToMyListing, stageFromSellStatus } from '../../utils/sellApi';
 
 type Go = (s: ScreenName, ctx?: Record<string, unknown>) => void;
-
-/** "Dec 15, 2026" → days from today (0 if past). */
-function daysUntil(s?: string): number {
-  const m = String(s || '').match(/^([A-Za-z]{3})\s+(\d{1,2}),\s*(\d{4})$/);
-  if (!m) return 0;
-  const target = new Date(Number(m[3]), MONTHS.indexOf(m[1]), Number(m[2]));
-  return Math.max(0, Math.ceil((target.getTime() - Date.now()) / 86400000));
-}
 
 function DraftCard({ d, go, onDelete }: { d: Draft; go: Go; onDelete: () => void }) {
   const total = SELL_STEPS.length;
@@ -150,101 +145,62 @@ export function MyDraftsScreen({ go, back, onNav }: ScreenProps) {
   );
 }
 
-function ListingSpecs({ p }: { p: MyListing }) {
-  const tags = [p.bhk > 0 ? `${p.bhk} BHK` : (p.type || 'Plot'), p.area ? `${p.area} sqft` : null, p.sqftPrice ? `${formatINR(p.sqftPrice)}/sqft` : null].filter(Boolean) as string[];
-  return (
-    <View style={styles.specs}>
-      {tags.map(t => <View key={t} style={styles.spec}><T s={10} w={600} c={colors.ink600} style={styles.capitalize}>{t}</T></View>)}
-    </View>
-  );
+type ShStatus = 'review' | 'verified' | 'offer' | 'sold';
+const SH_META: Record<ShStatus, [string, BadgeColor, string]> = {
+  review: ['In review', 'amber', 'loader'],
+  verified: ['Verified · offer on the way', 'brand', 'badge-check'],
+  offer: ['Offer received', 'green', 'hand-coins'],
+  sold: ['Sold to Builtglory', 'ink', 'circle-check'],
+};
+const DAY = 86400000;
+
+interface SellRow {
+  id: string;
+  photo?: string;
+  title: string;
+  location: string;
+  city: string;
+  type: string;
+  bhk: number;
+  area: number;
+  price: number;
+  submitted: number;
+  status: ShStatus;
+  stepN: number;
+  stepLabel: string;
+  offerBy: string;
+  soldPrice: number;
+  soldOn: string;
+  ref?: string;
+  days: number;
 }
 
-function UpcomingListingCard({ p, go }: { p: MyListing; go: Go }) {
-  return (
-    <Press onPress={() => go('listingDetail', { p, lid: p.id, sellRequestId: p.id, upcoming: true })} style={[styles.card, { boxShadow: ring(colors.amber200) }]}>
-      <PhotoPlaceholder tag={p.id} src={p.images?.[0]} noPhoto={!p.images?.[0]} height={130}>
-        <View style={styles.tl8}><Badge color="amber" icon="clock">Upcoming</Badge></View>
-        <View style={styles.daysBox}>
-          <T display num s={17} w={800} lh={1} align="center">{daysUntil(p.launch)}</T>
-          <T s={9} w={700} upper ls={0.05} c={colors.ink500} align="center" style={styles.mt2}>days to launch</T>
-        </View>
-      </PhotoPlaceholder>
-      <View style={styles.p12}>
-        <T s={14} w={700} truncate>{p.title}</T>
-        <View style={[styles.inline4, styles.mt2]}>
-          <Icon name="map-pin" size={11} color={colors.ink500} />
-          <T s={11.5} c={colors.ink500} truncate style={styles.flex1}>{p.location}, {p.city}</T>
-        </View>
-        <T num s={16} w={800} c={colors.brand700} style={styles.mt4}>{formatINR(p.price)}</T>
-        <ListingSpecs p={p} />
-        <View style={styles.facts}>
-          {([['Launch', p.launch], ['Notify list', p.notify + ' buyers'], ['Status', p.stage]] as [string, string | undefined][]).map(([k, v]) => (
-            <View key={k} style={styles.fact}>
-              <T s={9.5} c={colors.ink500}>{k}</T>
-              <T s={11} w={700} c={colors.ink800} truncate>{v}</T>
-            </View>
-          ))}
-        </View>
-      </View>
-    </Press>
-  );
+/** One row per sell request with a single status: In review → Verified → Offer received → Sold to Builtglory. */
+function sellRow(sr: SellRequestApi): SellRow {
+  const card = mapSellRequestToMyListing(sr);
+  const st = stageFromSellStatus(sr.status);
+  const submitted = sr.submittedAt ? new Date(sr.submittedAt).getTime() : Date.now();
+  const sale = (sr.sale || {}) as { salePrice?: number; saleDate?: string };
+  const soldAt = sale.saleDate ? new Date(sale.saleDate).getTime() : Date.now();
+  return {
+    id: sr._id, photo: card.images[0], title: card.title, location: card.location, city: card.city || 'Chennai',
+    type: card.type, bhk: card.bhk, area: card.area, price: card.price, submitted,
+    status: st >= 12 ? 'sold' : st >= 6 ? 'offer' : st >= 5 ? 'verified' : 'review',
+    stepN: Math.min(st + 1, SELL_STAGES.length), stepLabel: SELL_STAGES[Math.min(st, SELL_STAGES.length - 1)][1],
+    offerBy: formatDateShort(submitted + 7 * DAY),
+    soldPrice: sale.salePrice || card.price, soldOn: formatDateShort(soldAt), ref: sr.referenceId,
+    days: Math.max(1, Math.round((soldAt - submitted) / DAY)),
+  };
 }
 
-function SoldListingCard({ p, go }: { p: MyListing; go: Go }) {
-  return (
-    <Press onPress={() => go('dealComplete', { p, lid: p.id, sellRequestId: p.id })} style={[styles.card, { boxShadow: ring('rgba(226,232,240,0.7)') }]}>
-      <View style={styles.soldTop}>
-        <PhotoPlaceholder tag={p.id} src={p.images?.[0]} noPhoto={!p.images?.[0]} style={styles.thumb84}>
-          <View style={[StyleSheet.absoluteFill, styles.soldOverlay]}>
-            <View style={styles.soldStamp}><T s={10} w={900} c="#FFFFFF" ls={0.16}>SOLD OUT</T></View>
-          </View>
-        </PhotoPlaceholder>
-        <View style={styles.flex1}>
-          <T s={13.5} w={700} truncate>{p.title}</T>
-          <T s={11} c={colors.ink500} truncate>{p.location}, {p.city}</T>
-          <T s={11} c={colors.ink500} style={styles.mt4}>
-            Sold <T num s={15} w={800} c={colors.emerald700}>{formatINR(p.soldPrice || 0)}</T> · Listed {formatINR(p.price)}
-          </T>
-          <T s={10.5} c={colors.ink500} style={styles.mt2}>Sold to Builtglory on {p.soldOn}</T>
-        </View>
-      </View>
-      <View style={styles.soldTags}>
-        {([['Payment', 'Received'], ['Registration', 'Completed']] as [string, string][]).map(([k, v]) => (
-          <View key={k} style={styles.soldTag}>
-            <Icon name="check-circle" size={12} color="#059669" />
-            <T s={11} w={600} c={colors.emerald700}>{`${k}: ${v}`}</T>
-          </View>
-        ))}
-      </View>
-    </Press>
-  );
-}
+type ShFilter = 'All' | 'In progress' | 'Sold';
 
-function ActiveListingCard({ p, go }: { p: MyListing; go: Go }) {
-  return (
-    <Press onPress={() => go(p.rejected ? 'rejectedListing' : 'listingDetail', { p, lid: p.id, sellRequestId: p.id })} style={[styles.card, styles.activeCard]}>
-      <PhotoPlaceholder tag={p.id} src={p.images?.[0]} noPhoto={!p.images?.[0]} style={styles.thumb84}>
-        <View style={styles.tl4}><Badge color={p.status === 'active' ? 'green' : 'rose'}>{p.status === 'active' ? 'Active' : 'Withdrawn'}</Badge></View>
-      </PhotoPlaceholder>
-      <View style={styles.flex1}>
-        <T s={13.5} w={700} truncate>{p.title}</T>
-        <T s={11} c={colors.ink500} truncate>{p.location}{p.city ? `, ${p.city}` : ''}</T>
-        <T num s={15} w={800} c={colors.brand700} style={styles.mt2}>{formatINR(p.price)}</T>
-        <View style={styles.activeMeta}>
-          <View style={styles.inline4}><Icon name="eye" size={11} color={colors.ink500} /><T s={10.5} c={colors.ink500}>{p.views}</T></View>
-          <View style={styles.inline4}><Icon name="message-circle" size={11} color={colors.ink500} /><T s={10.5} c={colors.ink500}>{p.enquiries}</T></View>
-          <T s={10.5} c={colors.ink500} truncate style={styles.flex1}>{p.rejected ? (p.stage || 'Rejected') : p.stage}</T>
-        </View>
-      </View>
-    </Press>
-  );
-}
-
-/** P-04 My Listings (Active / Upcoming / Drafts / Sold out / Withdrawn) */
-export function MyListingsScreen({ go, back, onNav, ctx }: ScreenProps) {
-  const [tab, setTab] = useState<string>(ctx?.tab || 'all');
-  const [listings, setListings] = useState<MyListing[]>([]);
-  const [draftCount, setDraftCount] = useState(0);
+/** P-04 Sell History (replaces My Listings): every property the seller asked Builtglory to buy, newest first. */
+export function SellHistoryScreen({ go, back, onNav, ctx }: ScreenProps) {
+  const [filter, setFilter] = useState<ShFilter>(ctx?.tab === 'sold' ? 'Sold' : 'All');
+  const [rows, setRows] = useState<SellRow[]>([]);
+  const [drafts, setDraftList] = useState<Draft[]>(getDrafts());
+  const [delId, setDelId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
 
@@ -256,75 +212,136 @@ export function MyListingsScreen({ go, back, onNav, ctx }: ScreenProps) {
         sellRequests.listMySellRequests({ limit: 100, sort: 'newest' }),
         sellRequests.listMySellRequests({ status: 'draft', limit: 100, sort: 'newest' }),
       ]);
-      const nonDraft = allRes.items.filter(sr => sr.status !== 'draft');
-      const mapped = nonDraft.map(sr => {
-        const card = mapSellRequestToMyListing(sr);
-        jUpsertListing(listingRecordFromSellRequest(sr));
-        return card;
+      const live = allRes.items.filter(sr => sr.status !== 'draft' && sr.status !== 'rejected');
+      live.forEach(sr => jUpsertListing(listingRecordFromSellRequest(sr)));
+      setRows(live.map(sellRow).sort((x, y) => y.submitted - x.submitted));
+      const ds: Draft[] = draftRes.items.map(sr => {
+        const c = mapSellRequestToMyListing(sr);
+        return { id: sr._id, title: c.title, type: c.type, step: Number((sr as { draftStep?: number }).draftStep) || 1, photo: c.images[0] || '', price: c.price || null, area: c.area || null, updated: c.date };
       });
-      setListings(mapped);
-      setDraftCount(draftRes.items.length);
-      setDrafts(draftRes.items.map(sr => {
-        const card = mapSellRequestToMyListing(sr);
-        return {
-          id: sr._id,
-          title: card.title,
-          type: card.type,
-          step: Number((sr as { draftStep?: number }).draftStep) || 1,
-          photo: card.images[0] || '',
-          price: card.price || null,
-          area: card.area || null,
-          updated: card.date,
-        };
-      }));
+      setDrafts(ds);
+      setDraftList(ds);
     } catch (e) {
       setErr(errorMessage(e));
     } finally {
       setLoading(false);
     }
   }, []);
-
   useEffect(() => { void load(); }, [load]);
 
-  const by = (s: string) => listings.filter(l => l.status === s);
-  const tabs: [string, string, number][] = [
-    ['all', 'All', listings.length], ['active', 'Active', by('active').length], ['upcoming', 'Upcoming', by('upcoming').length],
-    ['drafts', 'Drafts', draftCount], ['sold', 'Sold Out', by('sold').length], ['withdrawn', 'Withdrawn', by('withdrawn').length],
-  ];
-  const list = tab === 'all' ? listings : by(tab);
-  const card = (p: MyListing) => (p.status === 'upcoming' ? <UpcomingListingCard key={p.id} p={p} go={go} />
-    : p.status === 'sold' ? <SoldListingCard key={p.id} p={p} go={go} />
-    : <ActiveListingCard key={p.id} p={p} go={go} />);
+  const removeDraft = async (id: string) => {
+    try { await sellRequests.withdrawSellRequest(id); } catch { /* still drop a pure draft locally */ }
+    deleteDraft(id);
+    setDraftList(getDrafts());
+    setDelId(null);
+    buzz();
+  };
+  const soldN = rows.filter(r => r.status === 'sold').length;
+  const shown = rows.filter(r => filter === 'All' || (filter === 'Sold' ? r.status === 'sold' : r.status !== 'sold'));
+  const open = (r: SellRow) => go(r.status === 'sold' ? 'dealComplete' : 'listingDetail', { lid: r.id, sellRequestId: r.id });
+  const facts = (r: SellRow) => [typeLabelOf(r.type), r.bhk > 0 ? `${r.bhk} BHK` : null, r.area ? `${groupIN(r.area)} sqft` : null].filter(Boolean) as string[];
+  const tabs: [ShFilter, number][] = [['All', rows.length], ['In progress', rows.length - soldN], ['Sold', soldN]];
+
   return (
     <AppScreen
-      title="My Listings"
-      sub={loading ? 'Loading…' : `${listings.length} listings · ${draftCount} drafts`}
+      title="Sell History"
+      sub={loading ? 'Loading…' : `${rows.length} sell requests · ${soldN} sold to Builtglory`}
       onBack={back}
       nav="profile"
       onNav={onNav}
-      sticky={
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabsBleed} contentContainerStyle={styles.tabs}>
-          {tabs.map(([id, l, n]) => (
-            <Chip key={id} active={tab === id} onPress={() => { setTab(id); buzz(); }}>{l} <T num style={styles.dimText}>{n}</T></Chip>
-          ))}
-        </ScrollView>
-      }
-      dock={[<Btn key="n" full icon="plus" onPress={() => go('sellType')}>List a property</Btn>]}>
+      onRefresh={!loading ? load : undefined}
+      right={<Btn size="sm" icon="plus" onPress={() => go('sellType')}>Sell a property</Btn>}
+      overlay={delId ? (
+        <DragSheet title="Delete this draft?" onClose={() => setDelId(null)}>
+          <T s={13.5} c={colors.ink600}>The details you've entered will be lost.</T>
+          <View style={styles.sheetRow}>
+            <Btn variant="outline" flex onPress={() => setDelId(null)}>Keep</Btn>
+            <Btn variant="danger" flex onPress={() => { void removeDraft(delId); }}>Delete draft</Btn>
+          </View>
+        </DragSheet>
+      ) : null}>
       <View style={styles.pad}>
-        {tab === 'drafts' ? <DraftList go={go} />
-          : loading ? <ActivityIndicator color={colors.brand600} style={styles.selfCenter} />
-          : err && listings.length === 0 ? <EmptyState icon="tag" title="Couldn’t load listings" body={err} action={<Btn style={styles.selfCenter} onPress={() => void load()}>Retry</Btn>} />
-          : list.length === 0 ? <EmptyState icon="tag" title="Nothing here yet" body="Listings in this state will appear here." />
+        {drafts.length > 0 && (
+          <View style={styles.mb20}>
+            <T s={13} w={700} style={styles.mb8}>Not submitted yet</T>
+            <View style={styles.gap10}>
+              {drafts.map(d => {
+                const next = SELL_STEPS[Math.min(Math.max(d.step, 1), SELL_STEPS.length) - 1];
+                return (
+                  <View key={d.id} style={styles.shDraft}>
+                    <View style={styles.shDraftIcon}><Icon name="file-text" size={18} color="#64748B" /></View>
+                    <View style={styles.flex1}>
+                      <T s={13.5} w={700} truncate>{d.title}</T>
+                      <T s={11.5} c={colors.ink500} truncate>{typeLabelOf(d.type)} · Step {Math.min(d.step, SELL_STEPS.length)} of {SELL_STEPS.length} · edited {d.updated}</T>
+                    </View>
+                    <Btn size="sm" onPress={() => { sdSet({ sellRequestId: d.id, draftId: d.id, type: d.type }); go(next[0] as ScreenName, { draft: d, type: d.type, sellRequestId: d.id, lid: d.id }); }}>Continue</Btn>
+                    <Press onPress={() => setDelId(d.id)} accessibilityLabel={`Delete ${d.title}`} style={styles.shTrash}><Icon name="trash-2" size={16} color="#E11D48" /></Press>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        )}
+        <View style={styles.shTabs} accessibilityRole="tablist">
+          {tabs.map(([t, n]) => (
+            <Press key={t} onPress={() => { buzz(); setFilter(t); }} accessibilityRole="tab" accessibilityState={{ selected: filter === t }}
+              style={[styles.shTab, filter === t ? styles.shTabOn : styles.shTabOff]}>
+              <T s={13} w={700} c={filter === t ? colors.brand700 : colors.ink900}>{t} ({n})</T>
+            </Press>
+          ))}
+        </View>
+        {loading ? <ActivityIndicator color={colors.brand600} style={styles.selfCenter} />
+          : err && rows.length === 0 ? <EmptyState icon="history" title="Couldn’t load your sell history" body={err} action={<Btn style={styles.selfCenter} onPress={() => void load()}>Retry</Btn>} />
+          : shown.length === 0 ? <EmptyState icon="history" title="Nothing here yet" body="Properties you send to Builtglory appear here with their status." action={<Btn icon="plus" style={styles.selfCenter} onPress={() => go('sellType')}>Sell a property</Btn>} />
           : (
             <Stagger style={styles.gap12} step={50}>
-              {tab === 'all' && draftCount > 0 && (
-                <Press onPress={() => setTab('drafts')} style={styles.resume}>
-                  <View style={styles.resumeIcon}><Icon name="file-pen" size={16} color="#1A6FFF" /></View>
-                  <T s={13} w={600} c={colors.ink800} style={styles.flex1}>{draftCount} unfinished {draftCount === 1 ? 'draft' : 'drafts'}</T>
-                  <T s={12} w={700} c={colors.brand600}>Resume</T>
-                </Press>
-              )}
-              {list.map(card)}
+              {shown.map(r => {
+                const [label, tone, ic] = SH_META[r.status];
+                return (
+                  <View key={r.id} style={styles.shCard}>
+                    <Press onPress={() => open(r)} style={styles.shTop}>
+                      <PhotoPlaceholder tag={r.photo || r.id} src={r.photo} noShade style={styles.thumb76} />
+                      <View style={styles.flex1}>
+                        <Badge color={tone} icon={ic}>{label}</Badge>
+                        <T s={14} w={700} truncate style={styles.mt4}>{r.title}</T>
+                        <T s={12} c={colors.ink500} truncate>{[r.location, r.city].filter(Boolean).join(', ')} · Requested {formatDateShort(r.submitted)}</T>
+                        <View style={styles.specs}>{facts(r).map(c => <View key={c} style={styles.spec}><T s={11} w={600} c={colors.ink700}>{c}</T></View>)}</View>
+                      </View>
+                      <Icon name="chevron-right" size={18} color="#94A3B8" style={styles.selfCenter} />
+                    </Press>
+                    <View style={styles.shFoot}>
+                      {r.status === 'review' && (
+                        <View>
+                          <View style={styles.progressRow}>
+                            <View style={styles.track}><View style={[styles.amberFill, { width: `${Math.round((r.stepN / SELL_STAGES.length) * 100)}%` }]} /></View>
+                            <T s={11.5} w={600} c={colors.amber800}>Step {r.stepN} of {SELL_STAGES.length}</T>
+                          </View>
+                          <T s={12.5} c={colors.ink700} style={styles.mt6}>{r.stepLabel} · Your price <T w={700} c={colors.ink900}>{formatINR(r.price)}</T></T>
+                          <T s={12.5} c={colors.ink700}>Offer expected by <T w={700} c={colors.ink900}>{r.offerBy}</T></T>
+                        </View>
+                      )}
+                      {r.status === 'verified' && <T s={12.5} c={colors.ink700}>Your price <T w={700} c={colors.ink900}>{formatINR(r.price)}</T> · Builtglory's offer arrives within 48 hours</T>}
+                      {r.status === 'offer' && (
+                        <View style={styles.offerRow}>
+                          <View style={styles.flex1}>
+                            <T s={12.5} c={colors.ink700}>Your price <T w={700} c={colors.ink900}>{formatINR(r.price)}</T></T>
+                            <T s={12.5} w={600} c={colors.emerald700}>Builtglory has sent you an offer</T>
+                          </View>
+                          <Btn size="sm" onPress={() => go('offer', { lid: r.id, sellRequestId: r.id })}>View offer</Btn>
+                        </View>
+                      )}
+                      {r.status === 'sold' && (
+                        <Grid cols={2} gap={12} rowGap={4}>
+                          <T s={12.5} c={colors.ink700}>Sold for <T s={14} w={800} c={colors.ink900}>{formatINR(r.soldPrice)}</T></T>
+                          <T s={12.5} c={colors.ink700}>on <T w={700} c={colors.ink900}>{r.soldOn}</T></T>
+                          {r.ref ? <T s={12.5} c={colors.ink700}>Ref. <T w={700} c={colors.ink900}>{r.ref}</T></T> : null}
+                          <T s={12.5} c={colors.ink700}>{r.days} days from request</T>
+                        </Grid>
+                      )}
+                    </View>
+                  </View>
+                );
+              })}
             </Stagger>
           )}
       </View>
@@ -333,6 +350,24 @@ export function MyListingsScreen({ go, back, onNav, ctx }: ScreenProps) {
 }
 
 const styles = StyleSheet.create({
+  mb8: { marginBottom: 8 },
+  mb20: { marginBottom: 20 },
+  mt6: { marginTop: 6 },
+  gap10: { gap: 10 },
+  sheetRow: { flexDirection: 'row', gap: 10, marginTop: 20 },
+  shDraft: { borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.ink300, backgroundColor: colors.ink50, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  shDraftIcon: { width: 40, height: 40, borderRadius: 8, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.ink200, alignItems: 'center', justifyContent: 'center' },
+  shTrash: { width: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  shTabs: { flexDirection: 'row', gap: 8, marginBottom: 16 },
+  shTab: { height: 36, paddingHorizontal: 14, borderRadius: 8, borderWidth: 1, justifyContent: 'center' },
+  shTabOn: { borderColor: colors.brand600, backgroundColor: colors.brand50 },
+  shTabOff: { borderColor: colors.ink300 },
+  shCard: { borderRadius: 8, borderWidth: 1, borderColor: colors.ink200, backgroundColor: colors.white, overflow: 'hidden' },
+  shTop: { flexDirection: 'row', gap: 12, padding: 12 },
+  thumb76: { width: 76, height: 76, borderRadius: 6 },
+  shFoot: { paddingHorizontal: 12, paddingBottom: 12 },
+  amberFill: { height: '100%', borderRadius: 9999, backgroundColor: colors.amber500 },
+  offerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   flex1: { flex: 1, minWidth: 0 },
   selfCenter: { alignSelf: 'center' },
   capitalize: { textTransform: 'capitalize' },

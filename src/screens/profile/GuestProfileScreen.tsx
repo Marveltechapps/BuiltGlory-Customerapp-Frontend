@@ -76,7 +76,7 @@ export function GuestProfileScreen() {
             icon="smartphone"
             iconTone="ink"
             label="App Settings"
-            sub="Language, theme, location"
+            sub="Location"
             onPress={() => nav.go('appSettings')}
           />
           <Row

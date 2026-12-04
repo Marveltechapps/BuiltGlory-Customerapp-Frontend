@@ -5,14 +5,14 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import type { AppConfigApi } from '../api/types';
 import { getAppConfig } from '../services/appConfig.service';
-import type { AppConfig } from '../types/appConfig';
 
 export const APP_VERSION = '1.0.0';
 
 interface AppConfigValue {
-  config: AppConfig | null;
-  load(): Promise<AppConfig>;
+  config: AppConfigApi | null;
+  load(): Promise<AppConfigApi>;
   /** True when the installed version is below `versions.minimumSupported` (G-02). */
   updateRequired: boolean;
   /** Support phone in display form, from the backend company contact config. */
@@ -34,7 +34,7 @@ export function compareVersions(a: string, b: string): number {
 }
 
 export function AppConfigProvider({ children }: { children: React.ReactNode }) {
-  const [config, setConfig] = useState<AppConfig | null>(null);
+  const [config, setConfig] = useState<AppConfigApi | null>(null);
   const load = useCallback(async () => {
     const next = await getAppConfig();
     setConfig(next);
@@ -47,8 +47,7 @@ export function AppConfigProvider({ children }: { children: React.ReactNode }) {
       updateRequired: config
         ? compareVersions(APP_VERSION, config.versions.minimumSupported) < 0
         : false,
-      supportPhone:
-        config?.support?.phone || config?.support?.supportPhone || null,
+      supportPhone: config?.support?.phone || null,
       supportEmail: config?.support?.supportEmail || null,
     }),
     [config, load],

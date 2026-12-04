@@ -1,5 +1,9 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useAuth } from '../../context/AuthContext';
+import { uploadDocument } from '../../services/documents.service';
+import { errorMessage } from '../../utils/errorMessage';
+import { pickSingleImage } from '../../utils/pickImage';
+import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
 import { ApiError } from '../../api';
 import { StatusMark } from '../../components/hero/StatusMark';
 import { Icon } from '../../components/icons/Icon';
@@ -13,9 +17,44 @@ import type { ScreenProps } from '../../navigation/types';
 import * as meService from '../../services/me.service';
 import { colors, elev } from '../../theme';
 
-type Avatar = 'empty' | 'done';
-const avatarBg: Record<Avatar, string> = { empty: colors.ink100, done: colors.brand100 };
-const avatarIcon: Record<Avatar, string> = { empty: '#94A3B8', done: '#1A6FFF' };
+type Avatar = 'empty' | 'uploading' | 'done' | 'error';
+
+export function useAvatarUpload() {
+  const { user } = useAuth();
+  const [state, setState] = useState<Avatar>(
+    user?.profilePhoto ? 'done' : 'empty',
+  );
+  const [photo, setPhoto] = useState<string | null>(user?.profilePhoto ?? null);
+  const [error, setError] = useState<string | null>(null);
+  const upload = async () => {
+    setError(null);
+    try {
+      const file = await pickSingleImage();
+      if (!file) return;
+      if (!user?._id) {
+        setError('Sign in before uploading a photo.');
+        return;
+      }
+      setState('uploading');
+      const doc = await uploadDocument(file, {
+        ownerType: 'user',
+        ownerId: user._id,
+        purpose: 'profile_photo',
+        documentType: 'profile_photo',
+      });
+      const url = doc.url || file.uri;
+      await meService.patchMe({ profilePhoto: url });
+      setPhoto(url);
+      setState('done');
+    } catch (reason) {
+      setState('error');
+      setError(errorMessage(reason));
+    }
+  };
+  return { state, photo, error, upload };
+}
+const avatarBg: Record<Avatar, string> = { empty: colors.ink100, uploading: colors.ink100, done: colors.brand100, error: colors.rose50 };
+const avatarIcon: Record<Avatar, string> = { empty: '#94A3B8', uploading: '#94A3B8', done: '#1A6FFF', error: '#E11D48' };
 
 function formatPhone(phone: string, countryCode: string): string {
   const digits = phone.replace(/\D/g, '');
@@ -37,7 +76,7 @@ function apiErrorMessage(error: unknown): string {
 export function ProfileSetupScreen({ onNext }: ScreenProps) {
   const [name, setName] = useState(session.authName || '');
   const [email, setEmail] = useState('');
-  const [avatar] = useState<Avatar>(session.user?.profilePhoto ? 'done' : 'empty');
+  const { state: avatar, photo, upload } = useAvatarUpload();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const valid = name.trim().length >= 2;
@@ -69,13 +108,23 @@ export function ProfileSetupScreen({ onNext }: ScreenProps) {
         <View style={styles.avatarCol}>
           <View>
             <View style={[styles.avatar, { backgroundColor: avatarBg[avatar] }]}>
-              <Icon name="user" size={44} color={avatarIcon[avatar]} />
+              {avatar === 'done' && photo
+                ? <Image source={{ uri: photo }} style={styles.photo} />
+                : <Icon name="user" size={44} color={avatarIcon[avatar]} />}
             </View>
-            {/* No image picker wired yet — avoid fake upload success/fail. */}
-            <Pressable accessibilityLabel="Upload photo" style={[styles.cam, { backgroundColor: colors.brand600 }]}>
-              <Icon name="camera" size={14} color="white" />
+            {avatar === 'uploading' && (
+              <FadeIn style={styles.uploading}><ActivityIndicator color="#FFFFFF" size="large" /></FadeIn>
+            )}
+            <Pressable
+              onPress={() => { if (avatar !== 'uploading') void upload(); }}
+              accessibilityLabel={avatar === 'error' ? 'Retry photo upload' : 'Upload photo'}
+              style={[styles.cam, { backgroundColor: avatar === 'error' ? colors.rose500 : colors.brand600 }]}>
+              <Icon name={avatar === 'error' ? 'rotate-cw' : 'camera'} size={14} color="white" />
             </Pressable>
           </View>
+          {avatar === 'error' && (
+            <FadeIn><T s={11.5} c={colors.rose500} style={styles.mt8}>Upload failed. Tap to retry.</T></FadeIn>
+          )}
         </View>
         <View style={styles.fields}>
           <Field label="Name" required>
@@ -117,6 +166,9 @@ const styles = StyleSheet.create({
   mt24: { marginTop: 24 },
   avatarCol: { alignItems: 'center', marginBottom: 24 },
   avatar: { width: 96, height: 96, borderRadius: 9999, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  photo: { width: '100%', height: '100%' },
+  uploading: { ...StyleSheet.absoluteFillObject, borderRadius: 9999, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center' },
+  mt8: { marginTop: 8 },
   cam: { position: 'absolute', bottom: 0, right: 0, width: 32, height: 32, borderRadius: 9999, alignItems: 'center', justifyContent: 'center', boxShadow: elev.sm },
   fields: { gap: 16 },
   locked: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 48, paddingHorizontal: 12, backgroundColor: colors.ink100, borderWidth: 1, borderColor: colors.ink200, borderRadius: 14 },

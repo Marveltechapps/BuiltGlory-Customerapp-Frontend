@@ -109,11 +109,21 @@ export interface PagedResource<T> {
 }
 
 /** Paginated list (`page`/`limit` + `meta.totalPages`) with load-more and pull-to-refresh. */
+function asPageMeta(meta: Partial<PageMeta> | null | undefined, count: number): PageMeta | null {
+  if (!meta) return null;
+  return {
+    page: meta.page ?? 1,
+    limit: meta.limit ?? count,
+    total: meta.total ?? count,
+    totalPages: meta.totalPages ?? 1,
+  };
+}
+
 export function usePaged<T>(
   loader: (
     page: number,
     signal: AbortSignal,
-  ) => Promise<{ data: T[]; meta: PageMeta }>,
+  ) => Promise<{ data: T[]; meta?: Partial<PageMeta> | null }>,
   deps: unknown[],
 ): PagedResource<T> {
   const [items, setItems] = useState<T[]>([]);
@@ -142,7 +152,7 @@ export function usePaged<T>(
       .then(res => {
         if (controller.signal.aborted) return;
         setItems(res.data);
-        setMeta(res.meta);
+        setMeta(asPageMeta(res.meta, res.data.length));
       })
       .catch(reason => {
         if (!controller.signal.aborted && !isAbort(reason))
@@ -169,7 +179,7 @@ export function usePaged<T>(
       .current(meta.page + 1, controller.signal)
       .then(res => {
         setItems(prev => [...prev, ...res.data]);
-        setMeta(res.meta);
+        setMeta(asPageMeta(res.meta, res.data.length));
       })
       .catch(reason => setError(errorMessage(reason)))
       .finally(() => {

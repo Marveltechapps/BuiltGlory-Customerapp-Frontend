@@ -40,7 +40,11 @@ export function ChangePhoneScreen() {
     setBusy(true);
     setError(null);
     try {
-      const res = await sendOtp(newPhone, 'change_phone');
+      const res = await sendOtp({
+        countryCode: '+91',
+        phone: newPhone,
+        purpose: 'change_phone',
+      });
       setRequestId(res.requestId);
       setTimer(
         res.canResendAt
@@ -61,7 +65,7 @@ export function ChangePhoneScreen() {
   };
 
   const verify = async () => {
-    if (otp.length !== 6) return;
+    if (otp.length !== 6 || !requestId) return;
     setBusy(true);
     setError(null);
     try {

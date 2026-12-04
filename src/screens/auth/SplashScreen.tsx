@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
+import { ApiError } from '../../api';
 import { APP_VERSION } from '../../api/config';
 import { Icon } from '../../components/icons/Icon';
 import { Btn } from '../../components/ui/Btn';
@@ -7,8 +9,10 @@ import { FadeIn, PopIn } from '../../components/ui/Motion';
 import { T } from '../../components/ui/T';
 import { useAuth } from '../../context/AuthContext';
 import { session } from '../../lib/session';
+import { decideColdStart, restorableStack, type RefreshOutcome } from '../../navigation/launch';
 import type { ScreenProps } from '../../navigation/types';
 import * as authService from '../../services/auth.service';
+import { readJson, STORAGE_KEYS, writeJson } from '../../utils/storage';
 import { colors, ease, elev, gradients } from '../../theme';
 
 const WORD = 'BUILTGLORY'.split('');
@@ -85,14 +89,15 @@ function TileRing() {
 }
 
 /** S-01 Splash */
-export function SplashScreen({ onNext, go, jump }: ScreenProps) {
-  const { isHydrating, loadAppConfig, loginWithSession, refreshProfile } = useAuth();
+export function SplashScreen({ go }: ScreenProps) {
+  const { isHydrating, loadAppConfig, loginWithSession, refreshProfile, logout } = useAuth();
   const [stalled, setStalled] = useState(false);
   const [bootKey, setBootKey] = useState(0);
   const navigated = useRef(false);
 
   const bootstrap = useCallback(async () => {
     if (isHydrating || navigated.current) return;
+    navigated.current = true;
     setStalled(false);
 
     try {
@@ -114,7 +119,10 @@ export function SplashScreen({ onNext, go, jump }: ScreenProps) {
         return;
       }
 
-      if (session.refreshToken) {
+      const hadToken = Boolean(session.refreshToken);
+      let refresh: RefreshOutcome | null = null;
+      let hasName = Boolean(session.user?.name?.trim());
+      if (hadToken && session.refreshToken) {
         try {
           const tokens = await authService.refreshTokens(session.refreshToken);
           await loginWithSession({
@@ -122,25 +130,55 @@ export function SplashScreen({ onNext, go, jump }: ScreenProps) {
             refreshToken: tokens.refreshToken,
           });
           const me = await refreshProfile();
-          navigated.current = true;
-          if (!me?.name?.trim()) {
-            session.authMode = 'signup';
-            go('profileSetup');
-          } else {
-            jump('home');
+          refresh = 'ok';
+          hasName = Boolean(me?.name?.trim());
+        } catch (err) {
+          refresh = err instanceof ApiError && (err.status === 401 || err.status === 403) ? 'unauthorized' : 'offline';
+          if (refresh === 'unauthorized') {
+            await logout();
+            await writeJson(STORAGE_KEYS.navStack, []);
           }
-          return;
-        } catch {
-          // Refresh / profile failed — continue to onboarding.
         }
       }
 
-      navigated.current = true;
-      onNext();
+      let onboardingSeen = await readJson<boolean>(STORAGE_KEYS.onboardingSeen, false);
+      if (!onboardingSeen) {
+        const keys = await AsyncStorage.getAllKeys();
+        const usedBefore = hadToken || keys.some(key =>
+          key.startsWith('bg_') ||
+          (key.startsWith('bg.') && key !== STORAGE_KEYS.onboardingSeen && key !== STORAGE_KEYS.coachSeen && key !== STORAGE_KEYS.navStack && key !== STORAGE_KEYS.appSettings));
+        if (usedBefore) {
+          onboardingSeen = true;
+          await writeJson(STORAGE_KEYS.onboardingSeen, true);
+          await writeJson(STORAGE_KEYS.coachSeen, true);
+        }
+      }
+      const dest = decideColdStart({
+        onboardingSeen,
+        hasRefreshToken: hadToken,
+        refresh,
+        hasName,
+      });
+      if (dest === 'home') {
+        const saved = await readJson<string[]>(STORAGE_KEYS.navStack, []);
+        if (restorableStack(saved)) {
+          go('home', { restore: saved });
+        } else {
+          go('home');
+        }
+      } else if (dest === 'profileSetup') {
+        session.authMode = 'signup';
+        go('profileSetup');
+      } else if (dest === 'login') {
+        go('login');
+      } else {
+        go('onboarding');
+      }
     } catch {
+      navigated.current = false;
       setStalled(true);
     }
-  }, [isHydrating, loadAppConfig, loginWithSession, refreshProfile, go, jump, onNext]);
+  }, [isHydrating, loadAppConfig, loginWithSession, refreshProfile, logout, go]);
 
   useEffect(() => {
     if (isHydrating) return;

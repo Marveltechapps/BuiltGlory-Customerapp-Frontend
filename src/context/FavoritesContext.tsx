@@ -45,7 +45,7 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
     try {
       const list = await listFavorites();
       setItems(list);
-      setIds(new Set(list.map(p => p._id)));
+      setIds(new Set(list.flatMap(p => (p._id ? [p._id] : []))));
     } catch (e) {
       setError(errorMessage(e));
     } finally {

@@ -1,10 +1,10 @@
-import type { PropertyType } from '../types/property';
+import type { PropertyTypeEnum } from '../api/types';
 
 /** Buyer search filters shared by Filter (B-02), Advanced Filters and the listing screen (B-03). */
 export interface BuyFilters {
   /** Reference property-type id (e.g. `3d-print`); undefined lists every type. */
   typeId?: string;
-  apiType?: PropertyType;
+  apiType?: PropertyTypeEnum;
   city?: string;
   /** Budget in lakhs, e.g. [20, 150]. */
   budget?: [number, number];

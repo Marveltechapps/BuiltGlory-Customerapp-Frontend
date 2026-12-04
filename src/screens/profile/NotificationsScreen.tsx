@@ -19,7 +19,7 @@ import {
 import type { AppNotification } from '../../types/notification';
 import { palette, tw, withAlpha } from '../../theme';
 import { errorMessage } from '../../utils/errorMessage';
-import { dayBucket, shortAge } from '../../utils/format';
+import { dayBucket, shortAge, toDate } from '../../utils/format';
 
 const ICONS: Array<[RegExp, IconName]> = [
   [/enquir/i, 'message-circle'],
@@ -53,7 +53,7 @@ export function NotificationsScreen() {
   const groups = useMemo(() => {
     const out: Array<{ day: string; items: AppNotification[] }> = [];
     for (const n of items) {
-      const day = dayBucket(n.createdAt);
+      const day = dayBucket(toDate(n.createdAt));
       const g = out.find(x => x.day === day);
       if (g) g.items.push(n);
       else out.push({ day, items: [n] });
@@ -171,7 +171,7 @@ export function NotificationsScreen() {
                             <T style={styles.message}>{n.message}</T>
                           ) : null}
                         </View>
-                        <T style={styles.time}>{shortAge(n.createdAt)}</T>
+                        <T style={styles.time}>{shortAge(toDate(n.createdAt))}</T>
                       </Press>
                     </SwipeAction>
                   );

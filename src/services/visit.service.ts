@@ -1,4 +1,4 @@
-import { apiRequest, apiRequestPage } from '../api';
+import { apiData, apiRequestPage } from '../api';
 import type {
   CreateVisitRequest,
   UpdateVisitRequest,
@@ -17,18 +17,18 @@ export const getAvailability = (
   },
   signal?: AbortSignal,
 ) =>
-  apiRequest<VisitAvailability>('/visits/availability', {
+  apiData<VisitAvailability>('/visits/availability', {
     query: { ...query },
     signal,
   });
 
 /** POST /visits */
 export const createVisit = (body: CreateVisitRequest) =>
-  apiRequest<Visit>('/visits', { method: 'POST', body });
+  apiData<Visit>('/visits', { method: 'POST', body });
 
 /** PATCH /visits/:visitId/reschedule — requires a future date + time. */
 export const rescheduleVisit = (visitId: string, body: UpdateVisitRequest) =>
-  apiRequest<Visit>(`/visits/${visitId}/reschedule`, { method: 'PATCH', body });
+  apiData<Visit>(`/visits/${visitId}/reschedule`, { method: 'PATCH', body });
 
 /** GET /me/visits — every visit for the signed-in buyer, including ones with no enquiry. */
 export const listMyVisits = (
@@ -48,7 +48,7 @@ export const listMyVisits = (
 
 /** PATCH /visits/:visitId/cancel — requires a reason. */
 export const cancelVisit = (visitId: string, reason: string) =>
-  apiRequest<Visit>(`/visits/${visitId}/cancel`, {
+  apiData<Visit>(`/visits/${visitId}/cancel`, {
     method: 'PATCH',
     body: { reason },
   });

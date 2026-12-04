@@ -4,6 +4,7 @@ import { LoginScreen } from '../screens/auth/LoginScreen';
 import { OnboardingScreen } from '../screens/auth/OnboardingScreen';
 import { OtpScreen } from '../screens/auth/OtpScreen';
 import { PermissionsScreen } from '../screens/auth/PermissionsScreen';
+import { CreatePasswordScreen } from '../screens/auth/CreatePasswordScreen';
 import { ProfileSetupScreen } from '../screens/auth/ProfileSetupScreen';
 import { SplashScreen } from '../screens/auth/SplashScreen';
 import { TermsScreen } from '../screens/auth/TermsScreen';
@@ -91,6 +92,7 @@ import { SellRegistrationScreen } from '../screens/sell/SellRegistrationScreen';
 import { SellSuccessScreen } from '../screens/sell/SellSuccessScreen';
 import { SellTypeScreen } from '../screens/sell/SellTypeScreen';
 import { SellVisitMgmtScreen } from '../screens/sell/SellVisitMgmtScreen';
+import { LiveChatScreen } from '../screens/settings/LiveChatScreen';
 import { VerificationStatusScreen } from '../screens/sell/VerificationStatusScreen';
 import {
   AboutUsScreen,
@@ -139,6 +141,7 @@ export const SCREENS: Record<ScreenName, ScreenDef> = {
   login: home('S-03', 'Login', LoginScreen),
   otp: home('S-04', 'OTP Verify', OtpScreen),
   profileSetup: home('S-05', 'Create Profile', ProfileSetupScreen),
+  createPassword: home('S-05b', 'Create Password', CreatePasswordScreen),
   locationType: home('S-06', 'Location + Type', LocationUserTypeScreen),
   terms: home('S-07', 'Terms & Privacy', TermsScreen),
   permissions: home('S-08', 'App Permissions', PermissionsScreen),
@@ -231,6 +234,7 @@ export const SCREENS: Record<ScreenName, ScreenDef> = {
   helpFaqs: account('A-05', 'Help & FAQs', HelpFaqsScreen),
   faqTopic: account('A-06', 'FAQ Topic', FaqTopicScreen),
   customerSupport: account('A-07', 'Customer Support', CustomerSupportScreen),
+  liveChat: account('A-07b', 'Live Chat', LiveChatScreen),
   callUs: account('A-07a', 'Call Us', CallUsScreen),
   aboutUs: account('A-08', 'About Us', AboutUsScreen),
   // Global

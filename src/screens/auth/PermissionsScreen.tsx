@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { PermissionsAndroid, Platform, StyleSheet, View } from 'react-native';
 import { Icon } from '../../components/icons/Icon';
 import { Screen, TopBar } from '../../components/layout/Screen';
 import { SolidBtn } from '../../components/ui/SolidBtn';
@@ -7,6 +7,7 @@ import { T } from '../../components/ui/T';
 import { Toggle } from '../../components/ui/Toggle';
 import type { ScreenProps } from '../../navigation/types';
 import { colors } from '../../theme';
+import { readLocation } from '../../utils/geolocation';
 
 const PERMS = [
   { id: 'cam', label: 'Camera', sub: 'Upload property photos and scan documents', icon: 'camera', required: true },
@@ -18,6 +19,33 @@ const PERMS = [
 /** S-08 App permissions */
 export function PermissionsScreen({ onNext }: ScreenProps) {
   const [state, setState] = useState<Record<string, boolean>>({ cam: true, loc: true, noti: true, cont: false });
+  const [busy, setBusy] = useState(false);
+  const finish = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (state.loc) await readLocation();
+      if (Platform.OS === 'android' && state.cam) {
+        await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA, {
+          title: 'Camera',
+          message: 'Builtglory uses the camera to upload property photos and scan documents.',
+          buttonPositive: 'Allow',
+          buttonNegative: 'Not now',
+        });
+      }
+      if (Platform.OS === 'android' && state.noti && Platform.Version >= 33) {
+        await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS, {
+          title: 'Notifications',
+          message: 'Builtglory sends alerts for new properties, visits, and offers.',
+          buttonPositive: 'Allow',
+          buttonNegative: 'Not now',
+        });
+      }
+    } finally {
+      setBusy(false);
+      onNext();
+    }
+  };
   return (
     <Screen>
       <TopBar title="App permissions" />
@@ -40,7 +68,7 @@ export function PermissionsScreen({ onNext }: ScreenProps) {
             </View>
           ))}
         </View>
-        <SolidBtn onPress={onNext} style={styles.mt24}>Finish Setup</SolidBtn>
+        <SolidBtn onPress={() => { void finish(); }} disabled={busy} style={styles.mt24}>{busy ? 'Requesting…' : 'Finish Setup'}</SolidBtn>
       </View>
     </Screen>
   );

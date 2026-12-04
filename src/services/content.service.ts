@@ -1,5 +1,6 @@
 import { apiRequest } from '../api';
 import type { ApiMeta, QueryParams } from '../api/types';
+import type { ContentItem } from '../types/content';
 
 export type ContentSection =
   | 'home'
@@ -35,6 +36,39 @@ export async function listContent(
   });
   return { items: data || [], meta };
 }
+
+const SECTIONS: ContentItem['section'][] = [
+  'home', 'onboarding', 'faq', 'legal', 'about', 'news', 'general', 'banner',
+];
+
+export function toContentItem(item: ContentItemApi): ContentItem {
+  const tags = Array.isArray(item.tags)
+    ? item.tags.filter((tag): tag is string => typeof tag === 'string')
+    : undefined;
+  const cta =
+    item.cta && typeof item.cta === 'object'
+      ? (item.cta as ContentItem['cta'])
+      : undefined;
+  return {
+    _id: item._id,
+    slug: item.slug,
+    section: SECTIONS.includes(item.section as ContentItem['section'])
+      ? (item.section as ContentItem['section'])
+      : 'general',
+    title: item.title,
+    excerpt: item.excerpt,
+    body: item.body ?? '',
+    category: item.category,
+    imageUrl: typeof item.imageUrl === 'string' ? item.imageUrl : undefined,
+    cta,
+    tags,
+    order: item.order,
+    metadata: item.metadata,
+    publishedAt: typeof item.publishedAt === 'string' ? item.publishedAt : undefined,
+  };
+}
+
+export const getContent = getContentBySlug;
 
 export async function getContentBySlug(
   slug: string,

@@ -7,16 +7,16 @@ import { NAV_HEIGHT } from '../../components/layout/BottomNav';
 import { Btn } from '../../components/ui/Btn';
 import { FadeIn } from '../../components/ui/Motion';
 import { T } from '../../components/ui/T';
-import { coachTargets, measureCoachTarget, type CoachKey, type Rect } from '../../lib/coachTargets';
+import { coachTargets, measureCoachTarget, setCoachOpen, type CoachKey, type Rect } from '../../lib/coachTargets';
 import { colors, elev } from '../../theme';
 
 const STEPS = [
-  { title: 'Search anything', body: 'Tap the search bar to find properties by city, area or builder.' },
-  { title: 'Buy or sell in seconds', body: 'Two-tap access to our verified marketplace for buyers and sellers.' },
-  { title: 'Save your favourites', body: 'Tap ♡ on any listing to save it. Find them all under Favorites.' },
+  { title: 'Search anything', body: 'Type a locality or project, or tap a locality chip.' },
+  { title: 'Start where you are', body: 'Buy, Sell, Organic, NRI Services or Senior Citizen: one tap each.' },
+  { title: 'Browse by category', body: '14 ways to buy, from plots to luxury mansions. Tap ♡ on any home to save it.' },
   { title: 'Quick navigation', body: 'Home, Buy, Sell, Profile — always one tap away at the bottom.' },
 ];
-const CARD_TOP = [0.44, 0.56, 0.56, 0.35];
+const CARD_TOP = [0.1, 0.4, 0.52, 0.35];
 
 /** H-06 Coach marks: four spotlight steps over Home. */
 export function CoachMarksScreen({ onDone }: { onDone: () => void }) {
@@ -24,6 +24,10 @@ export function CoachMarksScreen({ onDone }: { onDone: () => void }) {
   const insets = useSafeAreaInsets();
   const [i, setI] = useState(0);
   const [rects, setRects] = useState(() => ({ ...coachTargets }));
+  useEffect(() => {
+    setCoachOpen(true);
+    return () => setCoachOpen(false);
+  }, []);
   // Re-measure on open, again once Home's entrance animations have committed their resting layout,
   // and on every step, so the spotlight tracks the real position.
   useEffect(() => {
@@ -34,16 +38,18 @@ export function CoachMarksScreen({ onDone }: { onDone: () => void }) {
   }, [i]);
   // Measured Home targets, falling back to the design's 375×812 positions.
   const dy = insets.top - 44;
-  const tileW = (W - 32 - 12) / 2;
+  // search = search bar, buy = entry shortcuts row, sell = Browse by category (cut off above the bottom nav).
+  const navTop = H - NAV_HEIGHT - insets.bottom;
   const fallback: Rect[] = [
-    { x: 16, y: 211 + dy, w: W - 32, h: 55 },
-    { x: 16, y: 286 + dy, w: tileW, h: 108 },
-    { x: 16 + tileW + 12, y: 286 + dy, w: tileW, h: 108 },
+    { x: 16, y: 291 + dy, w: W - 32, h: 54 },
+    { x: 16, y: 568 + dy, w: W - 32, h: 84 },
+    { x: 16, y: 676 + dy, w: W - 32, h: 66 },
   ];
+  const aboveNav = (rc: Rect): Rect => ({ ...rc, h: Math.max(24, Math.min(rc.h, navTop - 6 - rc.y)) });
   const spots: (Rect & { r: number })[] = [
-    { ...(rects.search ?? fallback[0]), r: 16 },
-    { ...(rects.buy ?? fallback[1]), r: 16 },
-    { ...(rects.sell ?? fallback[2]), r: 16 },
+    { ...(rects.search ?? fallback[0]), r: 8 },
+    { ...(rects.buy ?? fallback[1]), r: 8 },
+    { ...aboveNav(rects.sell ?? fallback[2]), r: 8 },
     { x: 0, y: H - NAV_HEIGHT - insets.bottom, w: W, h: NAV_HEIGHT + insets.bottom, r: 0 },
   ];
   const { x, y, w, h, r } = spots[i];

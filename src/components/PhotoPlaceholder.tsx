@@ -28,6 +28,7 @@ export interface PhotoPlaceholderProps {
   children?: React.ReactNode;
   src?: string;
   noPhoto?: boolean;
+  /** Requested width (bundled sample photos come in one size; kept for call sites). */
   w?: number;
   /** Hide the bottom shade (the design always draws it). */
   noShade?: boolean;
@@ -37,10 +38,10 @@ export interface PhotoPlaceholderProps {
  * Property photo with a seeded gradient behind it. The photo fades in when it
  * loads; if it fails, the gradient and a hill silhouette stay.
  */
-export function PhotoPlaceholder({ tag = '', gradient, height, style, children, src, noPhoto, w = 800, noShade }: PhotoPlaceholderProps) {
+export function PhotoPlaceholder({ tag = '', gradient, height, style, children, src, noPhoto, noShade }: PhotoPlaceholderProps) {
   const seed = tag.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
   const [c1, c2] = gradient ?? PALETTES[seed % PALETTES.length];
-  const photo = noPhoto ? null : src ?? photoFor(tag, w);
+  const photo = noPhoto ? null : src ? { uri: src } : photoFor(tag);
   const [failed, setFailed] = useState(false);
   const loaded = useRef(new Animated.Value(0)).current;
   const showPhoto = !!photo && !failed;
@@ -49,7 +50,7 @@ export function PhotoPlaceholder({ tag = '', gradient, height, style, children, 
     <View style={[styles.root, { height, experimental_backgroundImage: bg }, style]}>
       {showPhoto ? (
         <Animated.Image
-          source={{ uri: photo }}
+          source={photo}
           resizeMode="cover"
           onLoad={() => Animated.timing(loaded, { toValue: 1, duration: 500, easing: Easing.bezier(0.22, 0.8, 0.3, 1), useNativeDriver: true }).start()}
           onError={() => setFailed(true)}

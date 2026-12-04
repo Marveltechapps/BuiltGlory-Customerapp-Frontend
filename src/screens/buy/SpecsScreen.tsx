@@ -11,11 +11,11 @@ import { palette, tw } from '../../theme';
 /** B-05 Specifications & amenities: catalogue tiles lit for the amenities the listing has. */
 export function SpecsScreen({ params }: ScreenProps<'specs'>) {
   const p = params.property;
-  const amenities = p.amenities.map(a => a.toLowerCase());
+  const amenities = p.amenities.map((a: string) => a.toLowerCase());
   const has = (label: string) =>
-    amenities.some(a => a.includes(label.toLowerCase().split(' ')[0]));
+    amenities.some((a: string) => a.includes(label.toLowerCase().split(' ')[0]));
   const extra = p.amenities.filter(
-    a =>
+    (a: string) =>
       !SPECS.some(s =>
         a.toLowerCase().includes(s.label.toLowerCase().split(' ')[0]),
       ),

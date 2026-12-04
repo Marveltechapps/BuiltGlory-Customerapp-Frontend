@@ -109,6 +109,14 @@ function badgeFor(api: PropertyApi): string {
   return 'For Sale';
 }
 
+/** A listing offer needs a label; an offer price only counts when it is below the list price. */
+function mapOffer(o: PropertyApi['offer'], price: number): Property['offer'] {
+  const label = o?.label?.trim();
+  if (!o || !label) return undefined;
+  const offerPrice = Number(o.price) > 0 && Number(o.price) < price ? Number(o.price) : undefined;
+  return { label, price: offerPrice, perk: o.perk || undefined, note: o.note || undefined, until: o.until || undefined };
+}
+
 export function mapProperty(api: PropertyApi): Property {
   const specs = api.specs || {};
   const address = api.address || {};
@@ -154,6 +162,13 @@ export function mapProperty(api: PropertyApi): Property {
     launchDate: api.launchDate || undefined,
     soldOut: api.status === 'sold',
     soldOn: api.soldAt || undefined,
+    facing: specs.facing || undefined,
+    furnishing: specs.furnishing || undefined,
+    propertyAge: specs.propertyAge || undefined,
+    parking: typeof specs.parking === 'number' ? specs.parking : undefined,
+    totalFloors: typeof specs.totalFloors === 'number' ? specs.totalFloors : undefined,
+    highlights: api.highlights?.length ? api.highlights : undefined,
+    offer: mapOffer(api.offer, price),
   };
 }
 

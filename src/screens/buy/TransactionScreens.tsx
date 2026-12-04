@@ -319,7 +319,7 @@ function Payment({ go, back, ctx }: ScreenProps) {
         <View style={styles.amount}>
           <T s={12} upper ls={0.05} c="rgba(255,255,255,0.7)" align="center">Token Amount</T>
           <T s={36} w={700} c="#FFFFFF" lh={1.25} align="center" style={styles.mt4}>{formatINR(tokenAmount)}</T>
-          <T s={12} c="rgba(255,255,255,0.8)" align="center">Transfer this amount, then submit your reference. BuiltGlory confirms it before the property is reserved.</T>
+          <T s={12} c="rgba(255,255,255,0.8)" align="center">Refundable · Held in Builtglory escrow</T>
         </View>
         <Grid cols={3} gap={8} style={styles.mb16}>
           {METHODS.map(m => (
@@ -358,7 +358,7 @@ function Payment({ go, back, ctx }: ScreenProps) {
                   <T s={13} w={600}>{bank.upi}</T>
                   <Pressable onPress={() => copy('upi')}><T s={11} w={600} c={colors.brand600}>{copied === 'upi' ? '✓ Copied' : 'Copy'}</T></Pressable>
                 </View>
-                <T s={11} c={colors.ink500} style={styles.mt8}>Scan with Google Pay, PhonePe, Paytm, or BHIM. Or copy the UPI ID.</T>
+                <T s={11} c={colors.ink500} style={styles.mt8}>Scan with any UPI app to pay</T>
               </>
             ) : (
               <T s={12.5} c={colors.ink600} align="center">{bank.upi ? 'This UPI ID cannot be encoded. Copy it and pay from your UPI app.' : supportMsg}</T>
@@ -372,8 +372,8 @@ function Payment({ go, back, ctx }: ScreenProps) {
               ? appConfig.payment.escrow.chequeInstructions
               : [
                 `Draw the cheque in favour of "${appConfig?.payment?.escrow?.chequePayee || bank.holder || 'Builtglory Escrow A/C'}"`,
-                'Write your enquiry / deal reference on the reverse',
-                supportMsg,
+                buy?.enquiry?.referenceId ? `Write your enquiry ID ${buy.enquiry.referenceId} on the reverse` : 'Write your enquiry ID on the reverse',
+                'Hand over to your advisor or courier to our Adyar office',
               ]
             ).map((t, i) => (
               <View key={i} style={styles.chequeRow}>
@@ -493,9 +493,10 @@ function RegistrationDetails({ go, back, ctx }: ScreenProps) {
     return () => { cancelled = true; };
   }, [ctx?.dealId, buy?.dealId, buy?.enquiry?.enquiryId, p?.title, pid]);
 
+  // The deal's own checklist when shared; otherwise the standard documents for registration.
   const checklist = (reg?.checklist && reg.checklist.length)
     ? reg.checklist.map(String)
-    : [];
+    : ['Original Sale Deed', 'Aadhaar & PAN (buyer)', 'Token payment receipt', '2 passport photos', 'Witness ID proofs'];
   const toggle = (d: string) => setChecks(c => ({ ...c, [d]: !c[d] }));
   const allChecked = checklist.length > 0 && checklist.every(d => checks[d]);
   const appt = reg?.appointment || {};
@@ -695,7 +696,7 @@ export function PropertyWithdrawnScreen({ go, back, ctx }: ScreenProps) {
                 <T s={14} w={600}>{title}</T>
                 {location ? <T s={12} c={colors.ink500}>{location}</T> : null}
                 {price ? <T s={13} w={700} c={colors.ink400} style={styles.mt4}>{price}</T> : null}
-                <Badge color="ink">Withdrawn by owner</Badge>
+                <Badge color="ink">Withdrawn from sale</Badge>
               </View>
             </View>
           </View>

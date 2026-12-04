@@ -1,7 +1,7 @@
 // UI catalogues for Builtglory screens (not live listing data).
 import type { Faq, FaqTopic, PropertyType, Spec } from '../types/property';
 
-/** 13 property types (B-01 / SL-01). */
+/** 14 property types (B-01 / SL-01). */
 export const PROPERTY_TYPES: PropertyType[] = [
   { id: 'plot', label: 'Plot', sub: '', icon: 'map-pin' },
   { id: 'apartment', label: 'Apartment', sub: '', icon: 'building-2' },
@@ -11,12 +11,17 @@ export const PROPERTY_TYPES: PropertyType[] = [
   { id: 'fractional', label: 'Fractional', sub: 'Ownership', icon: 'pie-chart' },
   { id: '3d-print', label: '3D Print', sub: 'Home', icon: 'box' },
   { id: 'organic', label: 'Organic', sub: 'Home', icon: 'leaf' },
-  { id: 'ceo-mansion', label: 'CEO', sub: 'Mansion', icon: 'crown' },
+  { id: 'ceo-mansion', label: 'Luxury', sub: 'Mansion', icon: 'crown' },
   { id: 'holiday', label: 'Holiday', sub: 'Home', icon: 'umbrella' },
   { id: 'farmhouse', label: 'Farmhouse', sub: '', icon: 'warehouse' },
   { id: 'nri', label: 'NRI', sub: 'Services', icon: 'globe' },
+  { id: 'senior', label: 'Senior', sub: 'Citizen', icon: 'heart-handshake' },
   { id: 'interior', label: 'Interior', sub: '', icon: 'sofa' },
 ];
+
+/** SL-04 (Senior Citizen selling): the property type picked decides the detail fields and the listed type. */
+export const SENIOR_PROP_TYPES: [string, string][] = [['Apartment', 'apartment'], ['Villa', 'villa'], ['Independent House', 'villa'], ['Plot', 'plot'], ['Commercial', 'commercial']];
+export const seniorPropType = (label?: string): string | undefined => (SENIOR_PROP_TYPES.find(([l]) => l === label) || [])[1];
 
 export const SPECS: Spec[] = [
   { label: 'Lift', icon: 'arrow-up-down' },
@@ -47,7 +52,7 @@ export const FAQS: Faq[] = [
   { q: 'What payment options are available?', a: 'We support UPI, NEFT/RTGS, bank transfer and home loans from partner banks.' },
   { q: 'Can I schedule a visit to the property?', a: 'Yes, pick a date and time from the visit calendar — our agent will confirm within an hour.' },
   { q: 'Do you charge brokerage?', a: 'No middlemen, no commissions. The price you see is the price you pay.' },
-  { q: 'How is my data secured?', a: 'All your personal data is encrypted at rest with AES-256 and only shared with verified sellers after your consent.' },
+  { q: 'How is my data secured?', a: 'All your personal data is encrypted at rest with AES-256 and stays with Builtglory.' },
 ];
 
 /** Help & FAQ topics (A-05). */

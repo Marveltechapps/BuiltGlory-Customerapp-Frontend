@@ -84,7 +84,7 @@ export function VrTourScreen({ params }: ScreenProps<'vrTour'>) {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.chips}
           >
-            {views.map((_, i) => (
+            {views.map((_: unknown, i: number) => (
               <Press
                 key={i}
                 onPress={() => setRoom(i)}

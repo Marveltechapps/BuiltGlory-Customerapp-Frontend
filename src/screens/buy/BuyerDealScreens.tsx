@@ -195,7 +195,7 @@ export function BuyerKycScreen({ go, back, ctx }: ScreenProps) {
     );
   }
   return (
-    <Screen footer={<DockBar legacy><Btn full disabled={!valid || busy} onPress={() => { void submit(); }}>{busy ? 'Submitting…' : apiPending ? 'Continue' : 'Submit for verification'}</Btn></DockBar>}>
+    <Screen footer={<DockBar legacy><Btn full disabled={!valid || busy} onPress={() => { void submit(); }}>{busy ? 'Verifying…' : apiPending ? 'Continue' : 'Verify identity'}</Btn></DockBar>}>
       <TopBar onBack={back} title="KYC verification" sub={apiPending ? 'Pending Builtglory review' : 'Required before any payment'} />
       <View style={styles.body}>
         {user?.kycStatus ? <T s={12} c={colors.ink500}>Current status: {user.kycStatus.replace(/_/g, ' ')}</T> : null}
@@ -267,7 +267,7 @@ export function PaymentSuccessScreen({ go, ctx }: ScreenProps) {
       <View style={styles.success}>
         <View style={styles.center}><StatusHero icon="check" tone="success" /></View>
         <FadeIn><T display s={24} w={800} ls={-0.03} align="center" style={styles.mt20}>Token payment successful</T></FadeIn>
-        <FadeIn><T s={13.5} c={colors.ink500} align="center" style={styles.successSub}>Your reference is submitted for verification. A refund is recorded only after BuiltGlory confirms the return transfer.</T></FadeIn>
+        <FadeIn><T s={13.5} c={colors.ink500} align="center" style={styles.successSub}>Your token is held safely in Builtglory escrow and is refundable as per the agreement.</T></FadeIn>
         <FadeIn style={styles.receipt}>
           <View style={styles.receiptHead}>
             <T s={11} w={700} upper ls={0.08} c={colors.emerald700} align="center">Amount paid</T>

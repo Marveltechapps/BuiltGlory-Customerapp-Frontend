@@ -9,10 +9,11 @@ import { Input } from '../../components/ui/Field';
 import { FadeIn } from '../../components/ui/Motion';
 import { SolidBtn } from '../../components/ui/SolidBtn';
 import { T } from '../../components/ui/T';
+import { setNriMode } from '../../context/journeyStore';
 import { updateUser } from '../../lib/session';
 import type { ScreenProps } from '../../navigation/types';
 import * as geoService from '../../services/geo.service';
-import { readCurrentPosition } from '../../utils/geolocation';
+import { locationFailureMessage, readLocation } from '../../utils/geolocation';
 import * as meService from '../../services/me.service';
 import { colors, elev } from '../../theme';
 
@@ -63,8 +64,9 @@ export function LocationUserTypeScreen({ onNext }: ScreenProps) {
     setError(null);
     setLocState('locating');
     try {
-      const position = await readCurrentPosition();
-      if (!position) {
+      const position = await readLocation();
+      if (!position.ok) {
+        setError(locationFailureMessage(position.reason));
         setLocState('failed');
         return;
       }
@@ -92,6 +94,8 @@ export function LocationUserTypeScreen({ onNext }: ScreenProps) {
       }
       const me = await meService.patchMe(body);
       await updateUser(me);
+      // NRI sign-ups browse in NRI mode (Buy results banner, NRI choice on enquiries).
+      setNriMode(type === 'nri');
       onNext();
     } catch (err) {
       setError(apiErrorMessage(err));
@@ -136,7 +140,7 @@ export function LocationUserTypeScreen({ onNext }: ScreenProps) {
             <FadeIn style={styles.gap8}>
               <View style={styles.warn}>
                 <StatusMark kind="warn" size={16} />
-                <T s={12} c={colors.amber800} style={styles.flex1}>Couldn't detect location. Enter your city manually.</T>
+                <T s={12} c={colors.amber800} style={styles.flex1}>{error || "Couldn't detect location. Enter your city manually."}</T>
               </View>
               <View style={styles.z2}>
                 <Input icon="map-pin" placeholder="Type your city…" value={manualCity} onChangeText={handleCityInput} />

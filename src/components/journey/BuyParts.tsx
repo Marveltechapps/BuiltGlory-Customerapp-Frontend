@@ -3,7 +3,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Defs, Pattern, Rect } from 'react-native-svg';
 import { jToggleCompare, useJ } from '../../context/journeyStore';
 import type { ScreenName } from '../../navigation/types';
-import { colors, elev, gradients, ring, shadows } from '../../theme';
+import { colors, elev, ring, shadows } from '../../theme';
+import { TileMap } from '../TileMap';
 import type { Property } from '../../types/property';
 import { advantagesFor, nearbyFor } from '../../utils/propertyInsights';
 import { Icon } from '../icons/Icon';
@@ -45,16 +46,25 @@ export function MapPin({ size = 40, icon = 20 }: { size?: number; icon?: number 
 export function DetailLocationAdvantages({ p, go }: { p: Property; go: (s: ScreenName, ctx?: Record<string, unknown>) => void }) {
   const near = nearbyFor(p).slice(0, 3);
   const advs = advantagesFor(p).slice(0, 3);
+  const hasCoords = typeof p.latitude === 'number' && typeof p.longitude === 'number';
   return (
     <>
       <View style={styles.mt20}>
         <SectionTitle action={<Pressable onPress={() => go('locationView', { p })}><T s={12} w={700} c={colors.brand600}>See all</T></Pressable>}>Location</SectionTitle>
         <Pressable onPress={() => go('locationView', { p })} style={styles.locCard} accessibilityRole="button">
           <View style={styles.map96}>
-            <View style={[StyleSheet.absoluteFill, styles.mapBg]} />
-            <MapGrid />
-            <MapPin size={32} icon={15} />
+            {hasCoords ? (
+              <>
+                <TileMap latitude={p.latitude} longitude={p.longitude} zoom={15} style={StyleSheet.absoluteFill} />
+                <MapPin size={32} icon={15} />
+              </>
+            ) : (
+              <View style={[StyleSheet.absoluteFill, styles.mapEmpty]}>
+                <T s={12} c={colors.ink500} align="center">No map coordinates for this listing</T>
+              </View>
+            )}
           </View>
+          {near.length > 0 ? (
           <View style={styles.nearRow}>
             {near.map(n => (
               <View key={n.label} style={styles.nearCell}>
@@ -63,6 +73,7 @@ export function DetailLocationAdvantages({ p, go }: { p: Property; go: (s: Scree
               </View>
             ))}
           </View>
+          ) : null}
         </Pressable>
       </View>
       <View style={styles.mt20}>
@@ -118,7 +129,7 @@ const styles = StyleSheet.create({
   pin: { borderRadius: 9999, backgroundColor: colors.brand600, alignItems: 'center', justifyContent: 'center', boxShadow: elev.brand },
   locCard: { width: '100%', borderRadius: 16, backgroundColor: colors.white, overflow: 'hidden', boxShadow: ring('rgba(226,232,240,0.7)') },
   map96: { height: 96 },
-  mapBg: { experimental_backgroundImage: gradients.map },
+  mapEmpty: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, backgroundColor: colors.ink50 },
   nearRow: { padding: 12, flexDirection: 'row', gap: 8 },
   nearCell: { flex: 1, minWidth: 0, borderRadius: 12, backgroundColor: colors.ink50, paddingHorizontal: 8, paddingVertical: 6 },
   adv: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: 16, backgroundColor: colors.white, boxShadow: shadows(ring('rgba(226,232,240,0.7)')) },

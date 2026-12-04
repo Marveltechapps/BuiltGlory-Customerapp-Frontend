@@ -24,7 +24,8 @@ import type { ContentItem } from '../../types/content';
 import { palette, tw } from '../../theme';
 import { errorMessage } from '../../utils/errorMessage';
 import { callPhone, sendEmail } from '../../utils/links';
-import { submitCallback, useFaqs, type CallbackSlot } from '../home/HelpScreen';
+import { useFaqs } from '../../hooks/useFaqs';
+import { submitCallback, type CallbackSlot } from '../../services/callbacks.service';
 
 /** FAQ items whose category (or tag) matches a topic id or label. */
 function inTopic(f: ContentItem, topic: { id: string; label: string }) {

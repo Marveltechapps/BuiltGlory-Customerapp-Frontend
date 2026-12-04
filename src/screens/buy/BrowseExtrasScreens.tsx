@@ -94,7 +94,6 @@ const SECTIONS = [
   { title: 'Facing', options: ['East', 'West', 'North', 'South', 'NE', 'NW', 'SE', 'SW'] },
   { title: 'Construction status', options: ['Ready to move', 'Under construction', 'New launch'] },
   { title: 'Age of property', options: ['< 1 yr', '1–5 yr', '5–10 yr', '10+ yr'] },
-  { title: 'Posted by', options: ['Owner', 'Builder', 'Dealer'] },
 ];
 
 /** Advanced filters */
@@ -201,7 +200,7 @@ export function MapViewScreen({ go, back, fav, toggleFav }: ScreenProps) {
           latitude: located.reduce((sum, p) => sum + p.latitude, 0) / located.length,
           longitude: located.reduce((sum, p) => sum + p.longitude, 0) / located.length,
         }
-      : { latitude: 13.0827, longitude: 80.2707 };
+      : null;
   return (
     <Screen>
       <TopBar onBack={back} title="Map view" right={
@@ -209,9 +208,9 @@ export function MapViewScreen({ go, back, fav, toggleFav }: ScreenProps) {
       } />
       {loading ? (
         <View style={styles.empty}><ActivityIndicator color={colors.brand600} /></View>
-      ) : error || !ap ? (
+      ) : error || !ap || !center ? (
         <View style={styles.empty}>
-          <T s={13} c={colors.ink500} align="center">{error || 'No properties to show on the map'}</T>
+          <T s={13} c={colors.ink500} align="center">{error || (ap ? 'These listings have no map coordinates yet.' : 'No properties to show on the map')}</T>
         </View>
       ) : (
         <>

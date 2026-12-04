@@ -36,6 +36,16 @@ export async function sendOtp(input: SendOtpInput): Promise<OtpSendResultApi> {
   return data;
 }
 
+export async function verifyPhoneChangeOtp(phone: string, otp: string, requestId: string) {
+  return verifyOtp({
+    countryCode: '+91',
+    phone,
+    otp,
+    requestId,
+    purpose: 'change_phone',
+  });
+}
+
 export async function verifyOtp(
   input: VerifyOtpInput,
 ): Promise<AuthSessionApi | { verified: true; phone: string; phoneNormalized?: string }> {

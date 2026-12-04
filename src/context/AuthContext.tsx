@@ -21,6 +21,7 @@ import { setTokenAmount } from './journeyStore';
 import * as appConfigService from '../services/appConfig.service';
 import * as authService from '../services/auth.service';
 import * as meService from '../services/me.service';
+import { unregisterPushToken } from '../services/push';
 import { disconnectSocket } from '../services/socket.service';
 
 type SessionExpiredHandler = () => void;
@@ -28,6 +29,8 @@ type SessionExpiredHandler = () => void;
 export type AuthContextValue = {
   user: SessionUser | null;
   isAuthenticated: boolean;
+  /** Same session flag, under the name the older profile screens use. */
+  isSignedIn: boolean;
   isHydrating: boolean;
   appConfig: AppConfigApi | null;
   loginWithSession: (
@@ -36,6 +39,20 @@ export type AuthContextValue = {
   ) => Promise<void>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<UserApi | null>;
+  saveProfile: (patch: {
+    name?: string;
+    email?: string | null;
+    mobileNumber?: string;
+    role?: 'buyer' | 'seller' | 'both';
+    bankDetails?: {
+      accountHolderName?: string;
+      bankName?: string;
+      accountNumberLast4?: string;
+      ifsc?: string;
+      branch?: string | null;
+      upiId?: string | null;
+    };
+  }) => Promise<void>;
   loadAppConfig: () => Promise<AppConfigApi | null>;
   onSessionExpired: (handler: SessionExpiredHandler) => () => void;
 };
@@ -103,6 +120,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async () => {
     const refreshToken = session.refreshToken;
     try {
+      await unregisterPushToken();
+    } catch {
+      // A failed token delete must not keep the user signed in.
+    }
+    try {
       if (refreshToken) await authService.logout(refreshToken);
     } catch {
       // Clear local session even if the network call fails.
@@ -140,6 +162,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [notifySessionExpired]);
 
+  const saveProfile = useCallback<AuthContextValue['saveProfile']>(async patch => {
+    const me = await meService.patchMe(patch);
+    await updateUser(me);
+    setUser(me);
+  }, []);
+
   const loadAppConfig = useCallback(async (): Promise<AppConfigApi | null> => {
     const config = await appConfigService.getAppConfig();
     setAppConfig(config);
@@ -158,11 +186,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     () => ({
       user,
       isAuthenticated: hasToken,
+      isSignedIn: hasToken,
       isHydrating,
       appConfig,
       loginWithSession,
       logout,
       refreshProfile,
+      saveProfile,
       loadAppConfig,
       onSessionExpired,
     }),
@@ -170,6 +200,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user,
       hasToken,
       isHydrating,
+      saveProfile,
       appConfig,
       loginWithSession,
       logout,

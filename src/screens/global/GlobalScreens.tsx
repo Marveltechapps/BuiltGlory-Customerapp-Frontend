@@ -57,7 +57,7 @@ export function OfflineScreen({ go }: ScreenProps) {
       <T s={13} c={colors.ink500} lh={1.625} align="center" style={styles.body}>Please check your network and try again.</T>
       {retryHint ? <T s={12} c={colors.ink500} align="center" style={styles.mt12}>{retryHint}</T> : null}
       <View style={styles.mt24}>
-        <BrandButton icon="rotate-cw" label={retrying ? 'Checking…' : 'Retry'} onPress={() => { void retry(); }} disabled={retrying} busy={retrying} />
+        <BrandButton icon="rotate-cw" label={retrying ? 'Retrying…' : 'Retry'} onPress={() => { void retry(); }} disabled={retrying} busy={retrying} />
       </View>
     </StateShell>
   );

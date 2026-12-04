@@ -244,6 +244,7 @@ export type SellDocumentRow = {
   type?: string;
   name?: string;
   status?: string;
+  rejectionReason?: string | null;
   createdAt?: string | null;
   url?: string | null;
   meta?: string;

@@ -1,15 +1,11 @@
-import type {
-  NearbyPlace,
-  PropertyStatus,
-  PropertyType,
-} from '../types/property';
+import type { NearbyPlace, PropertyStatus } from '../types/property';
 
 /** Presentation model for property cards and detail screens, derived from the API `Property`. */
 export interface PropertyView {
   id: string;
   referenceId: string;
   title: string;
-  type: PropertyType;
+  type: string;
   /** Lower-case type tag shown on photo badges (reference shows `p.type`). */
   typeTag: string;
   typeLabel: string;

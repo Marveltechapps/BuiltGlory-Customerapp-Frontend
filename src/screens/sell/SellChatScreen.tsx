@@ -25,7 +25,7 @@ import { sendSellerMessage } from '../../services/sellRequest.service';
 import type { SellerMessage } from '../../types/sellRequest';
 import { palette, tw } from '../../theme';
 import { errorMessage } from '../../utils/errorMessage';
-import { dayBucket, formatINR, formatTime } from '../../utils/format';
+import { dayBucket, formatINR, formatTime, toDate } from '../../utils/format';
 import { callPhone } from '../../utils/links';
 import { useSellerActivity } from './sellShared';
 
@@ -126,7 +126,7 @@ export function SellChatScreen({ params }: ScreenProps<'sellChat'>) {
           ) : (
             messages.map((m, i) => {
               const mine = m.sender === 'seller';
-              const day = dayBucket(m.createdAt);
+              const day = dayBucket(toDate(m.createdAt));
               const showDay = day !== lastDay;
               lastDay = day;
               return (

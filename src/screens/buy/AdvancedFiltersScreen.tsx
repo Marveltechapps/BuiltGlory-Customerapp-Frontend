@@ -10,7 +10,7 @@ import { useToast } from '../../context/ToastContext';
 import type { BuyFilters } from '../../interfaces/BuyFilters';
 import { useNav } from '../../navigation/NavContext';
 import type { ScreenProps } from '../../navigation/types';
-import type { PropertyType } from '../../types/property';
+import type { PropertyTypeEnum } from '../../api/types';
 import { tw } from '../../theme';
 import { buzz } from '../../utils/haptics';
 import { readJson, STORAGE_KEYS, writeJson } from '../../utils/storage';
@@ -65,7 +65,7 @@ const SECTIONS: Array<{
   },
 ];
 const AMENITIES = SPECS.slice(0, 12);
-const TYPE_API: Record<string, PropertyType> = {
+const TYPE_API: Record<string, PropertyTypeEnum> = {
   Apartment: 'apartment',
   Villa: 'villa',
   Plot: 'plot',
@@ -110,7 +110,7 @@ function toFilters(base: BuyFilters, sel: Selection): BuyFilters {
     : undefined;
   // A type picked on B-01 that has no chip here (e.g. 3D Print) stays applied.
   const keepType =
-    !type && !Object.values(TYPE_API).includes(base.apiType as PropertyType);
+    !type && !Object.values(TYPE_API).includes(base.apiType as PropertyTypeEnum);
   const next: BuyFilters = {
     ...base,
     apiType: apiType ?? (keepType ? base.apiType : undefined),

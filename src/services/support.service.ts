@@ -34,6 +34,7 @@ export type SupportTicketApi = {
   channel?: string;
   attachments?: string[];
   responses?: SupportResponseApi[];
+  createdAt?: string;
   [key: string]: unknown;
 };
 

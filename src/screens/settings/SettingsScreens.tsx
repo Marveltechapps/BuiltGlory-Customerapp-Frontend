@@ -20,8 +20,8 @@ import type { ScreenProps } from '../../navigation/types';
 import * as callbacks from '../../services/callbacks.service';
 import * as content from '../../services/content.service';
 import * as meService from '../../services/me.service';
-import * as support from '../../services/support.service';
 import { colors, elev } from '../../theme';
+import { useTheme } from '../../theme/ThemeContext';
 import { errorMessage } from '../../utils/errorMessage';
 import { isSupportOpenNow } from '../../utils/sellApi';
 
@@ -35,7 +35,7 @@ export function SettingsMainScreen({ go, back }: ScreenProps) {
         </InsetGroup>
         <InsetGroup label="Preferences">
           <Row icon="bell" iconTone="amber" label="Notifications" sub="Choose what alerts you receive" onPress={() => go('notificationSettings')} />
-          <Row icon="smartphone" iconTone="ink" label="App Settings" sub="Language, theme, location" onPress={() => go('appSettings')} />
+          <Row icon="smartphone" iconTone="ink" label="App Settings" sub="Location" onPress={() => go('appSettings')} />
         </InsetGroup>
         <InsetGroup label="Support" footer="Builtglory v2.4.0 · Made in Chennai">
           <Row icon="circle-help" label="Help & FAQs" sub="Answers to common questions" onPress={() => go('helpFaqs')} />
@@ -123,48 +123,24 @@ export function NotificationSettingsScreen({ back }: ScreenProps) {
   );
 }
 
-/** A-03 App settings (language, dark mode, location) */
+/** A-03 App settings. English is the only app language. */
 export function AppSettingsScreen({ back }: ScreenProps) {
-  const [lang, setLang] = useState('English');
-  const [dark, setDark] = useState(false);
-  const [loc, setLoc] = useState('gps');
-  const label = dark ? 'rgba(255,255,255,0.5)' : colors.ink500;
+  const { locationMode, setLocationMode } = useTheme();
   return (
-    <Screen dark={dark}>
-      <TopBar onBack={back} title="App Settings" dark={dark} />
+    <Screen>
+      <TopBar onBack={back} title="App Settings" />
       <View style={styles.sections}>
         <View>
-          <T s={12} w={600} upper ls={0.05} c={label} style={styles.mb8}>Language</T>
-          <Grid cols={2} gap={8}>
-            {['English', 'Tamil'].map(l => (
-              <Pressable key={l} onPress={() => setLang(l)} style={[styles.lang, lang === l ? styles.on : dark ? styles.darkOff : styles.off]}>
-                <T s={14} w={500} c={lang === l ? colors.brand700 : dark ? 'rgba(255,255,255,0.7)' : colors.ink700}>{l}</T>
-              </Pressable>
-            ))}
-          </Grid>
-        </View>
-        <View>
-          <T s={12} w={600} upper ls={0.05} c={label} style={styles.mb8}>Appearance</T>
-          <View style={[styles.appearance, dark ? styles.darkBox : styles.off]}>
-            <Icon name={dark ? 'moon' : 'sun'} size={18} color={dark ? '#fff' : '#64748B'} />
-            <View style={styles.flex1}>
-              <T s={14} w={600} c={dark ? colors.white : colors.ink900}>Dark Mode</T>
-              <T s={11.5} c={label}>Applies immediately</T>
-            </View>
-            <Toggle on={dark} onChange={setDark} accessibilityLabel="Dark mode" />
-          </View>
-        </View>
-        <View>
-          <T s={12} w={600} upper ls={0.05} c={label} style={styles.mb8}>Location</T>
+          <T s={12} w={600} upper ls={0.05} c={colors.ink500} style={styles.mb8}>Location</T>
           <View style={styles.gap8}>
             {([['gps', 'Use GPS', 'Auto-detect my location'], ['manual', 'Manual entry', 'Pick city and area myself']] as [string, string, string][]).map(([id, l, sub]) => {
-              const on = loc === id;
+              const on = locationMode === id;
               return (
-                <Pressable key={id} onPress={() => setLoc(id)} style={[styles.locRow, on ? styles.on : dark ? styles.darkBox : styles.off]} accessibilityRole="radio" accessibilityState={{ checked: on }}>
-                  <Icon name={id === 'gps' ? 'locate-fixed' : 'map-pin'} size={17} color={on ? '#1A6FFF' : dark ? '#fff' : '#64748B'} />
+                <Pressable key={id} onPress={() => setLocationMode(id as 'gps' | 'manual')} style={[styles.locRow, on ? styles.on : styles.off]} accessibilityRole="radio" accessibilityState={{ checked: on }}>
+                  <Icon name={id === 'gps' ? 'locate-fixed' : 'map-pin'} size={17} color={on ? '#1A6FFF' : '#64748B'} />
                   <View style={styles.flex1}>
-                    <T s={13.5} w={600} c={dark ? colors.white : colors.ink900}>{l}</T>
-                    <T s={11} c={label}>{sub}</T>
+                    <T s={13.5} w={600}>{l}</T>
+                    <T s={11} c={colors.ink500}>{sub}</T>
                   </View>
                   <View style={[styles.radio, on ? styles.radioOn : styles.radioOff]}>{on && <View style={styles.radioDot} />}</View>
                 </Pressable>
@@ -173,28 +149,45 @@ export function AppSettingsScreen({ back }: ScreenProps) {
           </View>
         </View>
         <View style={styles.note}>
-          <Icon name="cloud" size={13} color={dark ? '#fff' : '#94A3B8'} />
-          <T s={11.5} c={label}>All preferences are saved to your account.</T>
+          <Icon name="cloud" size={13} color="#94A3B8" />
+          <T s={11.5} c={colors.ink500}>Location preference stays on this device.</T>
         </View>
       </View>
     </Screen>
   );
 }
 
+function passwordIsStrong(value: string): boolean {
+  return value.length >= 8 && (/[A-Z]/.test(value) || /\d/.test(value));
+}
+
 /** A-04 Account settings (change password, delete account) */
 export function AccountSettingsScreen({ go, back }: ScreenProps) {
+  const { user, refreshProfile } = useAuth();
+  const [hasPassword, setHasPassword] = useState(Boolean(user?.hasPassword || user?.passwordUpdatedAt));
   const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const valid = pw.next.length >= 8 && pw.next === pw.confirm;
+  const strong = passwordIsStrong(pw.next);
+  const valid = strong && pw.next === pw.confirm && (!hasPassword || pw.current.length > 0);
   const set = (k: keyof typeof pw, v: string) => setPw(p => ({ ...p, [k]: v }));
+
+  useEffect(() => {
+    let cancelled = false;
+    refreshProfile()
+      .then(me => { if (!cancelled && me) setHasPassword(Boolean(me.hasPassword || me.passwordUpdatedAt)); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [refreshProfile]);
+
   const updatePassword = async () => {
     if (!valid || busy) return;
     setBusy(true);
     setErr('');
     try {
-      await meService.setPassword(pw.next);
+      await meService.setPassword(pw.next, hasPassword ? pw.current : undefined);
+      setHasPassword(true);
       setSaved(true);
       setPw({ current: '', next: '', confirm: '' });
     } catch (e) {
@@ -208,10 +201,13 @@ export function AccountSettingsScreen({ go, back }: ScreenProps) {
     <Screen>
       <TopBar onBack={back} title="Account Settings" />
       <View style={styles.px4}>
-        <T display s={14} w={600} style={styles.mb12}>Change Password</T>
+        <T display s={14} w={600} style={styles.mb12}>{hasPassword ? 'Change Password' : 'Create Password'}</T>
         <View style={styles.gap12}>
-          <Field label="Current Password" required><Input icon="lock" secureTextEntry value={pw.current} onChangeText={v => set('current', v)} placeholder="Enter current password" /></Field>
-          <Field label="New Password" required hint="At least 8 characters"><Input icon="lock" secureTextEntry value={pw.next} onChangeText={v => set('next', v)} placeholder="Enter new password" /></Field>
+          {hasPassword ? <Field label="Current Password" required><Input icon="lock" secureTextEntry value={pw.current} onChangeText={v => set('current', v)} placeholder="Enter current password" /></Field> : null}
+          <Field label={hasPassword ? 'New Password' : 'Password'} required hint="At least 8 characters, with a number or a capital letter">
+            <Input icon="lock" secureTextEntry value={pw.next} onChangeText={v => set('next', v)} placeholder={hasPassword ? 'Enter new password' : 'Create a password'} />
+            {pw.next.length > 0 && !strong ? <T s={11} c={colors.rose500} style={styles.mt6}>Add a number or a capital letter</T> : null}
+          </Field>
           <Field label="Confirm New Password" required>
             <Input icon="lock" secureTextEntry value={pw.confirm} onChangeText={v => set('confirm', v)} placeholder="Re-enter new password" />
             {pw.confirm && pw.next !== pw.confirm ? <T s={11} c={colors.rose500} style={styles.mt6}>Passwords don't match</T> : null}
@@ -221,7 +217,7 @@ export function AccountSettingsScreen({ go, back }: ScreenProps) {
         <Pressable onPress={() => void updatePassword()} disabled={!valid || busy}
           style={({ pressed }) => [styles.solid, styles.mt20, { backgroundColor: saved ? colors.emerald500 : valid ? (pressed ? colors.brand700 : colors.brand600) : colors.ink100 }]}>
           {saved && <Icon name="check" size={18} color="white" />}
-          <T s={15} w={600} c={saved || valid ? colors.white : colors.ink400}>{busy ? 'Updating…' : saved ? 'Password Updated' : 'Update Password'}</T>
+          <T s={15} w={600} c={saved || valid ? colors.white : colors.ink400}>{busy ? 'Updating…' : saved ? 'Password Updated' : hasPassword ? 'Update Password' : 'Save Password'}</T>
         </Pressable>
         <View style={styles.danger}>
           <Pressable onPress={() => go('accountDeletion')} style={({ pressed }) => [styles.deleteRow, pressed && { backgroundColor: colors.rose50 }]}>
@@ -452,18 +448,7 @@ export function CustomerSupportScreen({ go, back }: ScreenProps) {
     }
   };
 
-  const startChat = async () => {
-    try {
-      await support.startLiveChat({
-        category: 'general',
-        subject: 'Live chat',
-        message: 'I need help',
-      });
-      showToast('Live chat started. An agent will reply shortly.');
-    } catch (e) {
-      showToast(errorMessage(e));
-    }
-  };
+  const startChat = () => go('liveChat');
 
   return (
     <Screen footer={<Toast message={toast} />}>

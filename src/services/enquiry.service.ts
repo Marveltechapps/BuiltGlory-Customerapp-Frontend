@@ -1,4 +1,4 @@
-import { apiRequest, apiRequestPage } from '../api';
+import { apiData, apiRequestPage } from '../api';
 import type {
   BuyEnquiry,
   BuyEnquiryStatus,
@@ -7,7 +7,7 @@ import type {
 
 /** POST /buy-enquiries */
 export const createBuyEnquiry = (body: CreateBuyEnquiryRequest) =>
-  apiRequest<BuyEnquiry>('/buy-enquiries', { method: 'POST', body });
+  apiData<BuyEnquiry>('/buy-enquiries', { method: 'POST', body });
 
 /** GET /me/buy-enquiries — each item includes its visits and linked sales deal. */
 export const listMyEnquiries = (
@@ -26,10 +26,10 @@ export const listMyEnquiries = (
 
 /** GET /me/buy-enquiries/:enquiryId */
 export const getMyEnquiry = (enquiryId: string, signal?: AbortSignal) =>
-  apiRequest<BuyEnquiry>(`/me/buy-enquiries/${enquiryId}`, { signal });
+  apiData<BuyEnquiry>(`/me/buy-enquiries/${enquiryId}`, { signal });
 
 /** PATCH /me/buy-enquiries/:enquiryId/cancel (no body; closes the enquiry). */
 export const cancelMyEnquiry = (enquiryId: string) =>
-  apiRequest<BuyEnquiry>(`/me/buy-enquiries/${enquiryId}/cancel`, {
+  apiData<BuyEnquiry>(`/me/buy-enquiries/${enquiryId}/cancel`, {
     method: 'PATCH',
   });

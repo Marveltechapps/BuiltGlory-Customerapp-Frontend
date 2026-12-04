@@ -5,11 +5,13 @@ import { Icon } from '../../components/icons/Icon';
 import { Grid } from '../../components/layout/Grid';
 import { Screen } from '../../components/layout/Screen';
 import { PropertyCard } from '../../components/PropertyCard';
+import { CatTile } from '../../components/PropertyTypeGrid';
 import { Chip } from '../../components/ui/Chip';
 import { Input } from '../../components/ui/Field';
 import { T } from '../../components/ui/T';
 import { PROPERTY_TYPES } from '../../config/sampleData';
 import { useAuth } from '../../context/AuthContext';
+import { openBuyType, searchBuy } from '../../context/journeyStore';
 import type { ScreenProps } from '../../navigation/types';
 import * as properties from '../../services/properties.service';
 import * as search from '../../services/search.service';
@@ -19,7 +21,7 @@ import { errorMessage } from '../../utils/errorMessage';
 import { cacheProperties } from '../../utils/propertyCache';
 
 /** H-02 Search */
-export function SearchScreen({ go, back }: ScreenProps) {
+export function SearchScreen({ go, back, fav, toggleFav }: ScreenProps) {
   const { isAuthenticated } = useAuth();
   const [q, setQ] = useState('');
   const [submitted, setSubmitted] = useState('');
@@ -112,7 +114,7 @@ export function SearchScreen({ go, back }: ScreenProps) {
         <Input
           icon="search"
           autoFocus
-          placeholder="Search city, area or property"
+          placeholder="Locality or project"
           value={q}
           onChangeText={setQ}
           containerStyle={styles.flex1}
@@ -120,7 +122,7 @@ export function SearchScreen({ go, back }: ScreenProps) {
           onSubmitEditing={() => runSearch(q)}
         />
         {q ? (
-          <Pressable onPress={() => go('filters')} style={styles.filter} accessibilityLabel="Filters">
+          <Pressable onPress={() => searchBuy(go, q.trim())} style={styles.filter} accessibilityLabel="See results">
             <Icon name="sliders-horizontal" size={16} color="#1A6FFF" />
           </Pressable>
         ) : null}
@@ -145,23 +147,20 @@ export function SearchScreen({ go, back }: ScreenProps) {
                 </View>
               </View>
             ) : null}
+            {trending.length > 0 ? (
             <View style={styles.mb20}>
               <T display s={13} w={600} c={colors.ink700} style={styles.mb8}>Trending in Chennai</T>
               <View style={styles.wrap}>
-                {(trending.length ? trending : ['Velachery', 'Adyar', 'OMR']).map(t => (
+                {trending.map(t => (
                   <Chip key={t} icon="trending-up" onPress={() => runSearch(t)}>{t}</Chip>
                 ))}
               </View>
             </View>
+            ) : null}
             <View>
               <T display s={13} w={600} c={colors.ink700} style={styles.mb8}>Browse by type</T>
-              <Grid cols={4} gap={8}>
-                {PROPERTY_TYPES.slice(0, 8).map(t => (
-                  <Pressable key={t.id} onPress={() => go('buyList', { type: t.id })} style={styles.typeCell}>
-                    <Icon name={t.icon} size={20} color="#1A6FFF" />
-                    <T s={10} w={500} align="center" style={styles.px1}>{t.label}</T>
-                  </Pressable>
-                ))}
+              <Grid cols={2} gap={10}>
+                {PROPERTY_TYPES.map(t => <CatTile key={t.id} t={t} onPress={() => openBuyType(go, t.id)} />)}
               </Grid>
             </View>
           </>
@@ -181,7 +180,7 @@ export function SearchScreen({ go, back }: ScreenProps) {
                 <Icon name="search-x" size={36} color="#CBD5E1" />
                 <T s={13} c={colors.ink400} style={styles.mt8}>No results found</T>
               </View>
-            ) : results.map(p => <PropertyCard key={p.id} p={p} variant="compact" onPress={() => go('propertyDetail', { p })} />)}
+            ) : results.map(p => <PropertyCard key={p.id} p={p} variant="compact" fav={fav.has(p.id)} onFav={() => toggleFav(p.id)} onPress={() => go('propertyDetail', { p })} />)}
           </View>
         ) : null}
       </View>
@@ -191,7 +190,6 @@ export function SearchScreen({ go, back }: ScreenProps) {
 
 const styles = StyleSheet.create({
   flex1: { flex: 1 },
-  px1: { paddingHorizontal: 4 },
   px4: { paddingHorizontal: 16 },
   mb8: { marginBottom: 8 },
   mb20: { marginBottom: 20 },
@@ -201,11 +199,10 @@ const styles = StyleSheet.create({
   back: { marginLeft: -4, padding: 8, borderRadius: 9999 },
   pressedBg: { backgroundColor: colors.ink100 },
   pressedSoft: { backgroundColor: colors.ink50 },
-  filter: { width: 40, height: 40, borderRadius: 14, backgroundColor: colors.brand50, alignItems: 'center', justifyContent: 'center' },
+  filter: { width: 40, height: 40, borderRadius: 8, backgroundColor: colors.brand50, alignItems: 'center', justifyContent: 'center' },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   recent: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  typeCell: { aspectRatio: 1, borderRadius: 14, borderWidth: 1, borderColor: colors.ink200, alignItems: 'center', justifyContent: 'center', gap: 4 },
   results: { marginTop: 8, gap: 8 },
   none: { paddingVertical: 48, alignItems: 'center' },
 });

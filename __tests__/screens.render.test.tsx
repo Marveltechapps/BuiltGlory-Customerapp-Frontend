@@ -16,8 +16,8 @@ import {
   ScreenContext,
   type Navigator,
 } from '../src/navigation/NavContext';
-import { SCREENS } from '../src/navigation/screens';
-import type { ScreenName, ScreenParamMap } from '../src/navigation/types';
+import { flowOf, SCREENS } from '../src/navigation/screens';
+import type { Ctx, ScreenName } from '../src/navigation/types';
 import type { BuyEnquiry } from '../src/types/enquiry';
 import type { SellRequest } from '../src/types/sellRequest';
 import type { Visit } from '../src/types/visit';
@@ -102,12 +102,13 @@ const request = {
 } as SellRequest;
 const id = request._id;
 
-const PARAMS: { [N in ScreenName]: ScreenParamMap[N] } = {
+const PARAMS: Partial<Record<ScreenName, Ctx>> = {
   splash: undefined,
   onboarding: undefined,
   login: undefined,
   otp: { phone: '9876543210', requestId: 'req' },
   profileSetup: undefined,
+  createPassword: undefined,
   locationType: undefined,
   terms: undefined,
   permissions: undefined,
@@ -123,6 +124,7 @@ const PARAMS: { [N in ScreenName]: ScreenParamMap[N] } = {
   propertyDetail: { id: property.id, property },
   floorPlan: { property },
   specs: { property },
+  locationView: { property },
   advantages: { property },
   vrTour: { property },
   aerial: { property },
@@ -134,8 +136,11 @@ const PARAMS: { [N in ScreenName]: ScreenParamMap[N] } = {
   visitConfirmation: { visit, property },
   nriVideoCall: { property },
   nriVideoConfirm: { property, visit, language: 'tamil' },
+  buyerDeal: { enquiryId: enquiry._id },
   documentsShared: { enquiryId: enquiry._id },
+  buyerKyc: { enquiryId: enquiry._id },
   payment: { enquiryId: enquiry._id },
+  paymentSuccess: { enquiryId: enquiry._id },
   paymentFailure: {
     enquiryId: enquiry._id,
     reason: 'Bank declined the transaction.',
@@ -144,6 +149,7 @@ const PARAMS: { [N in ScreenName]: ScreenParamMap[N] } = {
   cancelEnquiry: { visit, title: 'Sunrise Heights' },
   propertyWithdrawn: { enquiry },
   soldOut: { property },
+  organic: { sub: 'homes' },
   favorites: undefined,
   compare: { property },
   advancedFilters: { filters: {} },
@@ -162,6 +168,8 @@ const PARAMS: { [N in ScreenName]: ScreenParamMap[N] } = {
   reupload: { id },
   offer: { id },
   acceptNegotiate: { id, mode: 'negotiate' },
+  negotiationStatus: { id },
+  offerAccepted: { id },
   dealConfirmed: { id },
   paymentSchedule: { id },
   sellRegistration: { id },
@@ -175,6 +183,7 @@ const PARAMS: { [N in ScreenName]: ScreenParamMap[N] } = {
   profileEdit: undefined,
   changePhone: undefined,
   myListings: undefined,
+  myDrafts: undefined,
   myVisits: undefined,
   myDeals: undefined,
   listingDetail: { id },
@@ -199,6 +208,7 @@ const PARAMS: { [N in ScreenName]: ScreenParamMap[N] } = {
   helpFaqs: undefined,
   faqTopic: { topicId: 'buying' },
   customerSupport: undefined,
+  liveChat: undefined,
   callUs: undefined,
   aboutUs: undefined,
   offline: undefined,
@@ -250,13 +260,17 @@ const flush = async () => {
 describe('screen registry', () => {
   it('registers a component for every route', () => {
     for (const name of Object.keys(PARAMS) as ScreenName[]) {
-      expect(SCREENS[name]?.Comp).toBeTruthy();
+      if (name === 'coachMarks') expect(SCREENS[name]?.Comp).toBeNull();
+      else expect(SCREENS[name]?.Comp).toBeTruthy();
     }
     expect(Object.keys(SCREENS).sort()).toEqual(Object.keys(PARAMS).sort());
   });
 
   it.each(Object.keys(PARAMS) as ScreenName[])('renders %s', async name => {
-    const { Comp, flow } = SCREENS[name];
+    const entry = SCREENS[name];
+    if (!entry?.Comp) return;
+    const Comp = entry.Comp;
+    const flow = flowOf(entry.group);
     let tree: ReactTestRenderer.ReactTestRenderer | undefined;
     await act(async () => {
       tree = ReactTestRenderer.create(
@@ -276,7 +290,21 @@ describe('screen registry', () => {
                           firstVisit: false,
                         }}
                       >
-                        <Comp params={PARAMS[name]} />
+                        <Comp
+                          params={PARAMS[name] ?? {}}
+                          go={nav.go}
+                          back={nav.back}
+                          jump={nav.jump}
+                          ctx={PARAMS[name] ?? {}}
+                          fav={new Set()}
+                          toggleFav={() => undefined}
+                          onNav={() => undefined}
+                          guest={false}
+                          signIn={() => undefined}
+                          onGuest={() => undefined}
+                          onNext={() => undefined}
+                          onDone={() => undefined}
+                        />
                       </ScreenContext.Provider>
                     </NavContext.Provider>
                   </ToastProvider>

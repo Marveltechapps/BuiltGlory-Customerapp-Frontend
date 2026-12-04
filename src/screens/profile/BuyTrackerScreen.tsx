@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '../../components/icons/Icon';
 import { enquiryActions, buyStatus } from '../../components/journey/buyerActions';
+import { NriChoiceCard } from '../../components/journey/BuyPanels';
 import { PropMini, StageRail } from '../../components/journey/JourneyParts';
 import { DockBar } from '../../components/layout/AppScreen';
 import { Card } from '../../components/layout/Groups';
@@ -15,8 +16,9 @@ import { buzz, Press } from '../../components/ui/Press';
 import { Sheet } from '../../components/ui/Sheet';
 import { T } from '../../components/ui/T';
 import {
-  BUY_STAGES, TOKEN_AMOUNT, buyStage, buyStepTime, jActiveBuyPid, jAdvanceBuy, jCancelBuy, jCompleteVisit, jFind, useJ, useTick,
+  BUY_STAGES, TOKEN_AMOUNT, buyStage, buyStepTime, jActiveBuyPid, jAdvanceBuy, jCancelBuy, jCompleteVisit, jFind, jSetNri, nriNoteOf, useJ, useTick,
 } from '../../context/journeyStore';
+import { NRI_DEFAULT_SVC } from '../../config/buyContent';
 import type { ScreenProps } from '../../navigation/types';
 import { colors, elev } from '../../theme';
 import { formatDayTime } from '../../utils/dates';
@@ -55,13 +57,13 @@ export function BuyTrackerScreen({ go, back, ctx }: ScreenProps) {
   const done = stage >= 9;
   const detail = (i: number): string => {
     const k = BUY_STAGES[i][0];
-    if (k === 'submitted') return b.enquiry ? `Enquiry for ${(b.enquiry.types || []).join(', ') || 'property details'}.` : 'Visit booked directly from the property page.';
+    if (k === 'submitted') return b.enquiry ? `Enquiry for ${(b.enquiry.types || []).join(', ') || 'property details'}${nriNoteOf(b) ? ' · ' + nriNoteOf(b) : ''}.` : 'Visit booked directly from the property page.';
     if (k === 'call') return stage > 1 ? 'Your Builtglory advisor called to confirm your requirements.' : 'An advisor will call you shortly to confirm your requirements.';
-    if (k === 'visit') return b.visit ? `${b.visit.status === 'completed' ? 'Visited' : b.visit.status === 'cancelled' ? 'Cancelled' : 'Scheduled'} · ${b.visit.date}, ${b.visit.slot} · Ref #${b.visit.ref}` : 'Pick a date and time to see the property.';
-    if (k === 'deal') return stage > 3 ? `Deal confirmed at ${formatINR(p.price)}.` : 'Confirm the agreed price to start the paperwork.';
+    if (k === 'visit') return b.visit ? `Site visit with your Builtglory advisor · ${b.visit.status === 'completed' ? 'Visited' : b.visit.status === 'cancelled' ? 'Cancelled' : 'Scheduled'} · ${b.visit.date}, ${b.visit.slot} · Ref #${b.visit.ref}` : 'Site visit with your Builtglory advisor. Pick a date and time.';
+    if (k === 'deal') return stage > 3 ? `Price agreed with Builtglory at ${formatINR(p.price)}.` : 'Agree the price with Builtglory to start the paperwork.';
     if (k === 'docs') return stage > 4 ? 'Title, EC and approval documents reviewed.' : 'Review the title, EC and approval documents.';
     if (k === 'kyc') return stage > 5 ? `KYC verified · PAN ${b.kyc ? b.kyc.pan : ''}` : 'Verify your identity before any payment.';
-    if (k === 'token') return stage > 6 ? `Token of ${formatINR(TOKEN_AMOUNT)} paid.` : `Token amount ${formatINR(TOKEN_AMOUNT)}.`;
+    if (k === 'token') return stage > 6 ? `Token of ${formatINR(TOKEN_AMOUNT)} paid to Builtglory escrow.` : `Booking amount of ${formatINR(TOKEN_AMOUNT)} to block the property, held in Builtglory escrow.`;
     if (k === 'method') return stage > 7 ? `Balance via ${b.method || 'bank transfer'}.` : 'Choose how you will pay the balance.';
     if (k === 'registration') return stage > 8 ? 'Sale deed registered at the Sub-Registrar office.' : 'Appointment at the Sub-Registrar office.';
     return 'The property is yours.';
@@ -120,6 +122,9 @@ export function BuyTrackerScreen({ go, back, ctx }: ScreenProps) {
       <TopBar onBack={back} title="Enquiry tracker" sub={'Ref #' + b.id} />
       <View style={styles.body}>
         <PropMini p={p} right={<Badge color={statusColor}>{statusLabel}</Badge>} />
+        {b.enquiry?.nri?.plan && (
+          <NriChoiceCard nri={b.enquiry.nri} onAdd={!b.cancelled && stage < 9 ? () => { jSetNri(pid, { plan: 'maintain', services: NRI_DEFAULT_SVC }); buzz(12); } : null} />
+        )}
         {!b.cancelled && <StageRail stages={BUY_STAGES} cur={done ? 10 : stage} sel={sel} onPick={pick} />}
         {b.cancelled ? (
           <Card pad={16} style={styles.cancelled}>

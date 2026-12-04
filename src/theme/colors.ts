@@ -93,6 +93,26 @@ export const colors = {
 
 export type ColorToken = keyof typeof colors;
 
+/** Nested palette the design compiler and unused screens look up as palette.brand[600]. */
+export const palette = {
+  white: colors.white,
+  black: colors.black,
+  brand: { 50: colors.brand50, 100: colors.brand100, 200: colors.brand200, 300: colors.brand300, 400: colors.brand400, 500: colors.brand500, 600: colors.brand600, 700: colors.brand700, 800: colors.brand800, 900: colors.brand900 },
+  ink: { 50: colors.ink50, 100: colors.ink100, 200: colors.ink200, 300: colors.ink300, 400: colors.ink400, 500: colors.ink500, 700: colors.ink700, 900: colors.ink900 },
+  emerald: { 50: colors.emerald50, 100: colors.emerald100, 200: colors.emerald200, 300: colors.emerald300, 400: colors.emerald400, 500: colors.emerald500, 600: colors.emerald600, 700: colors.emerald700, 800: colors.emerald800 },
+  amber: { 50: colors.amber50, 100: colors.amber100, 200: colors.amber200, 300: colors.amber300, 400: colors.amber400, 500: colors.amber500, 600: colors.amber600, 700: colors.amber700, 800: colors.amber800, 900: colors.amber900 },
+  rose: { 50: colors.rose50, 100: colors.rose100, 200: colors.rose200, 300: colors.rose300, 400: colors.rose400, 500: colors.rose500, 600: colors.rose600, 700: colors.rose700, 800: colors.rose800 },
+  violet: { 50: colors.violet50, 100: colors.violet100, 200: colors.violet200, 500: colors.violet500, 700: colors.violet700 },
+  blue: { 50: colors.blue50, 200: colors.blue200, 600: colors.blue600, 700: colors.blue700, 900: colors.blue900 },
+  sky: { 50: colors.sky50, 600: colors.sky600 },
+  orange: { 50: colors.orange50, 500: colors.orange500 },
+  teal: { 50: colors.teal50, 600: colors.teal600 },
+  pink: { 50: colors.pink50, 500: colors.pink500 },
+  indigo: { 50: colors.indigo50, 600: colors.indigo600 },
+} as const;
+
+export const withAlpha = alpha;
+
 /** Hex colour with an alpha channel, e.g. alpha('#0F172A', 0.45) → rgba(15,23,42,0.45). */
 export function alpha(hex: string, a: number): string {
   const h = hex.replace('#', '');

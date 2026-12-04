@@ -6,6 +6,7 @@ import { OnboardingScreen } from '../screens/auth/OnboardingScreen';
 import { LoginScreen } from '../screens/auth/LoginScreen';
 import { OtpScreen } from '../screens/auth/OtpScreen';
 import { ProfileSetupScreen } from '../screens/auth/ProfileSetupScreen';
+import { CreatePasswordScreen } from '../screens/auth/CreatePasswordScreen';
 import { LocationUserTypeScreen } from '../screens/auth/LocationUserTypeScreen';
 import { TermsScreen } from '../screens/auth/TermsScreen';
 import { PermissionsScreen } from '../screens/auth/PermissionsScreen';
@@ -32,6 +33,7 @@ import {
   CancelEnquiryScreen, DocsGateScreen, PaymentFailureScreen, PaymentGateScreen, PropertyWithdrawnScreen, RegGateScreen, SoldOutScreen,
 } from '../screens/buy/TransactionScreens';
 import { CompareScreen } from '../screens/buy/CompareScreen';
+import { OrganicScreen } from '../screens/buy/OrganicScreen';
 import { AdvancedFiltersScreen, FavoritesScreen, MapViewScreen } from '../screens/buy/BrowseExtrasScreens';
 import { SellAddressScreen, SellIntentScreen, SellTypeScreen } from '../screens/sell/SellStartScreens';
 import { SellAmenitiesScreen, SellDetailsScreen, SellPhotosScreen, SellPriceScreen, SellSuccessScreen } from '../screens/sell/SellFormScreens';
@@ -44,7 +46,7 @@ import { SellChatScreen, SellEnquiriesScreen, SellVisitMgmtScreen } from '../scr
 import { GuestProfileScreen } from '../screens/profile/GuestScreens';
 import { BuyTrackerScreen } from '../screens/profile/BuyTrackerScreen';
 import { MyDealsScreen, MyEnquiriesScreen, MyVisitsScreen } from '../screens/profile/MyJourneyListsScreens';
-import { MyDraftsScreen, MyListingsScreen } from '../screens/profile/MyListingsScreens';
+import { MyDraftsScreen, SellHistoryScreen } from '../screens/profile/MyListingsScreens';
 import { NotificationsScreen, ProfileEditScreen, ProfileScreen } from '../screens/profile/ProfileScreens';
 import { ChangePhoneScreen, DocumentViewerScreen, NoEnquiriesScreen, NoListingsScreen } from '../screens/profile/ProfileMiscScreens';
 import { GeneralInfoScreen, HelpFeedbackScreen, NewsInsightsScreen, OffersScreen } from '../screens/profile/InfoScreens';
@@ -52,6 +54,7 @@ import {
   AboutUsScreen, AccountDeletionScreen, AccountSettingsScreen, AppSettingsScreen, CallUsScreen,
   CustomerSupportScreen, FaqTopicScreen, HelpFaqsScreen, NotificationSettingsScreen, SettingsMainScreen,
 } from '../screens/settings/SettingsScreens';
+import { LiveChatScreen } from '../screens/settings/LiveChatScreen';
 import { ForceUpdateScreen, MaintenanceScreen, OfflineScreen, SessionExpiryScreen } from '../screens/global/GlobalScreens';
 
 export type ScreenGroup =
@@ -75,6 +78,7 @@ export const SCREENS: Partial<Record<ScreenName, ScreenEntry>> = {
   login: S('S-03', 'Login', 'Auth & Onboarding', LoginScreen),
   otp: S('S-04', 'OTP Verify', 'Auth & Onboarding', OtpScreen),
   profileSetup: S('S-05', 'Create Profile', 'Auth & Onboarding', ProfileSetupScreen),
+  createPassword: S('S-05b', 'Create Password', 'Auth & Onboarding', CreatePasswordScreen),
   locationType: S('S-06', 'Location + Type', 'Auth & Onboarding', LocationUserTypeScreen),
   terms: S('S-07', 'Terms & Privacy', 'Auth & Onboarding', TermsScreen),
   permissions: S('S-08', 'App Permissions', 'Auth & Onboarding', PermissionsScreen),
@@ -114,6 +118,7 @@ export const SCREENS: Partial<Record<ScreenName, ScreenEntry>> = {
   cancelEnquiry: S('B-17', 'Cancel Enquiry', 'Buy Flow', CancelEnquiryScreen),
   propertyWithdrawn: S('B-18', 'Property Withdrawn', 'Buy Flow', PropertyWithdrawnScreen),
   soldOut: S('B-19', 'Sold Out', 'Buy Flow', SoldOutScreen),
+  organic: S('OR-01', 'Organic', 'Buy Flow', OrganicScreen),
   // Sell Flow
   sellIntent: S('SL-01', 'Sell Intent', 'Sell Flow', SellIntentScreen),
   sellAddress: S('SL-02', 'Address', 'Sell Flow', SellAddressScreen),
@@ -141,7 +146,7 @@ export const SCREENS: Partial<Record<ScreenName, ScreenEntry>> = {
   profile: S('P-01', 'Profile', 'Profile & Account', ProfileScreen),
   profileEdit: S('P-02', 'Edit Profile', 'Profile & Account', ProfileEditScreen),
   changePhone: S('P-03', 'Change Phone', 'Profile & Account', ChangePhoneScreen),
-  myListings: S('P-04', 'My Listings', 'Profile & Account', MyListingsScreen),
+  myListings: S('P-04', 'Sell History', 'Profile & Account', SellHistoryScreen),
   myDrafts: S('P-04c', 'My Drafts', 'Profile & Account', MyDraftsScreen),
   myVisits: S('P-04a', 'My Visits', 'Profile & Account', MyVisitsScreen),
   myDeals: S('P-04b', 'My Deals', 'Profile & Account', MyDealsScreen),
@@ -164,6 +169,7 @@ export const SCREENS: Partial<Record<ScreenName, ScreenEntry>> = {
   customerSupport: S('A-07', 'Customer Support', 'Settings & Help', CustomerSupportScreen),
   callUs: S('A-07a', 'Call Us', 'Settings & Help', CallUsScreen),
   aboutUs: S('A-08', 'About Us', 'Settings & Help', AboutUsScreen),
+  liveChat: S('A-07b', 'Live Chat', 'Settings & Help', LiveChatScreen),
   // Global
   offline: S('G-01', 'No Internet', 'Global', OfflineScreen),
   forceUpdate: S('G-02', 'Force Update', 'Global', ForceUpdateScreen),

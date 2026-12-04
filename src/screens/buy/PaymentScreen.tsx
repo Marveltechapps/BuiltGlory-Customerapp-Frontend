@@ -1,7 +1,5 @@
-import Clipboard from '@react-native-clipboard/clipboard';
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import QRCode from 'react-native-qrcode-svg';
+import { Share, StyleSheet, View } from 'react-native';
 import { Icon, type IconName } from '../../components/Icon';
 import { Divided, Grid } from '../../components/Layout';
 import { Fade } from '../../components/Motion';
@@ -71,8 +69,11 @@ export function PaymentScreen({ params }: ScreenProps<'payment'>) {
   const escrow = config?.payment.escrow ?? null;
   const copy = (key: string, value?: string) => {
     if (!value) return;
-    Clipboard.setString(value);
-    setCopied(key);
+    Share.share({ message: value })
+      .then(result => {
+        if (result.action === Share.sharedAction) setCopied(key);
+      })
+      .catch(() => undefined);
   };
 
   const deal = res.data?.deal;
@@ -157,6 +158,8 @@ export function PaymentScreen({ params }: ScreenProps<'payment'>) {
       : 'Awaiting verification'
     : method === 'cheque'
     ? 'I have handed over the cheque'
+    : amount == null
+    ? 'I have paid'
     : `I have paid ${formatRupees(amount)}`;
 
   return (
@@ -198,7 +201,9 @@ export function PaymentScreen({ params }: ScreenProps<'payment'>) {
           <>
             <View style={styles.amount}>
               <T style={styles.amountLabel}>Token Amount</T>
-              <T style={styles.amountValue}>{formatRupees(amount)}</T>
+              <T style={styles.amountValue}>
+                {amount == null ? '—' : formatRupees(amount)}
+              </T>
               <T style={styles.amountNote}>
                 Refundable · Held in Builtglory escrow
               </T>
@@ -291,7 +296,7 @@ export function PaymentScreen({ params }: ScreenProps<'payment'>) {
                           style={styles.copyBtn}
                         >
                           <T style={styles.copy}>
-                            {copied === key ? '✓ Copied' : 'Copy'}
+                            {copied === key ? '✓ Shared' : 'Share'}
                           </T>
                         </Press>
                       ) : null}
@@ -304,12 +309,7 @@ export function PaymentScreen({ params }: ScreenProps<'payment'>) {
                 <View style={[styles.box, styles.upi]}>
                   <View style={styles.qr}>
                     {upiUri ? (
-                      <QRCode
-                        value={upiUri}
-                        size={152}
-                        color={palette.ink[900]}
-                        backgroundColor="#FFFFFF"
-                      />
+                      <T style={styles.upiId}>{escrow?.upiId || upiUri}</T>
                     ) : (
                       <Icon name="qr-code" size={32} />
                     )}
@@ -319,7 +319,7 @@ export function PaymentScreen({ params }: ScreenProps<'payment'>) {
                     {escrow.upiId ? (
                       <Press onPress={() => copy('upi', escrow.upiId)}>
                         <T style={styles.copy}>
-                          {copied === 'upi' ? '✓ Copied' : 'Copy'}
+                          {copied === 'upi' ? '✓ Shared' : 'Share'}
                         </T>
                       </Press>
                     ) : null}

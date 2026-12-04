@@ -17,8 +17,9 @@ import { colors, gradients, ring } from '../../theme';
 export const GUEST_GATED: Partial<Record<ScreenName | 'fav', string>> & { fav: string; sellType: string } = {
   enquiry: 'submit an enquiry', visitCalendar: 'schedule a site visit', rescheduleVisit: 'reschedule a visit',
   nriVideoCall: 'book an NRI video call', sellType: 'list a property', sellIntent: 'list a property',
-  myListings: 'see your listings', myEnquiries: 'track your enquiries', notifications: 'get notifications',
+  myListings: 'see your sell history', myEnquiries: 'track your enquiries', notifications: 'get notifications',
   profileEdit: 'edit your profile', favorites: 'save properties', fav: 'save properties',
+  liveChat: 'chat with support',
 };
 
 const PERKS: [string, string][] = [
@@ -84,11 +85,11 @@ export function GuestProfileScreen({ go, onNav, signIn }: ScreenProps) {
       <View style={styles.groups}>
         <InsetGroup label="Needs an account">
           <Row icon="message-square" label="My Enquiries" sub="Track enquiries and visits" onPress={() => go('myEnquiries')} trailing={lock} />
-          <Row icon="building" iconTone="green" label="My Listings" sub="Properties you've listed" onPress={() => go('myListings')} trailing={lock} />
+          <Row icon="building" iconTone="green" label="Sell History" sub="Properties you've asked us to buy" onPress={() => go('myListings')} trailing={lock} />
           <Row icon="heart" iconTone="rose" label="Saved Properties" sub="Shortlist and price alerts" onPress={() => go('favorites')} trailing={lock} />
         </InsetGroup>
         <InsetGroup label="Open to everyone">
-          <Row icon="smartphone" iconTone="ink" label="App Settings" sub="Language, theme, location" onPress={() => go('appSettings')} />
+          <Row icon="smartphone" iconTone="ink" label="App Settings" sub="Location" onPress={() => go('appSettings')} />
           <Row icon="circle-help" label="Help & FAQs" onPress={() => go('helpFaqs')} />
           <Row icon="info" iconTone="ink" label="About Us" onPress={() => go('aboutUs')} />
           <Row icon="file-text" iconTone="ink" label="Terms of Use" onPress={() => go('termsOfUse')} />

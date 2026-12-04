@@ -39,7 +39,7 @@ export function SellAddressScreen() {
       async position => {
         try {
           const place = await reverseGeocode(position.coords.latitude, position.coords.longitude);
-          applyCity(place.city);
+          if (place.city) applyCity(place.city);
         } catch {
           if (user?.city) applyCity(user.city);
         }

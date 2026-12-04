@@ -176,7 +176,7 @@ export function NegotiationStatusScreen({ go, back, ctx }: ScreenProps) {
   const [sheet, setSheet] = useState<'accept' | 'decline' | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  if (!l || sellStage(l) < 6) return <JourneyLock back={back} title="Negotiation" body="Negotiation opens once Builtglory sends you an offer." action={() => go('myListings')} label="My Listings" />;
+  if (!l || sellStage(l) < 6) return <JourneyLock back={back} title="Negotiation" body="Negotiation opens once Builtglory sends you an offer." action={() => go('myListings')} label="Sell History" />;
   const n = negoOf(l);
   const closed = l.nego && l.nego.closed;
   const canCounter = !n.waiting && !n.cur.final && !n.cur.accepted && n.youCount < MAX_ROUNDS;
@@ -223,11 +223,11 @@ export function NegotiationStatusScreen({ go, back, ctx }: ScreenProps) {
         <>
           <BottomBar style={styles.gap8}>
             {closed === 'declined' ? (
-              <Btn full onPress={() => go('myListings')}>Back to My Listings</Btn>
+              <Btn full onPress={() => go('myListings')}>Back to Sell History</Btn>
             ) : n.waiting ? (
               <>
                 <Btn full variant="outline" icon="phone" onPress={() => go('callUs')}>Talk to your advisor</Btn>
-                <Btn full variant="ghost" onPress={() => go('myListings')}>Back to My Listings</Btn>
+                <Btn full variant="ghost" onPress={() => go('myListings')}>Back to Sell History</Btn>
               </>
             ) : (
               <>

@@ -25,17 +25,18 @@ const MENU: { icon: string; label: string; sub: string; target: ScreenName }[] =
   { icon: 'inbox', label: 'My Enquiries', sub: 'Track your buyer enquiries', target: 'myEnquiries' },
   { icon: 'calendar', label: 'My Visits', sub: 'Manage your property visits', target: 'myVisits' },
   { icon: 'handshake', label: 'My Deals', sub: 'Track your active deals', target: 'myDeals' },
-  { icon: 'tag', label: 'My Listings', sub: 'Active, upcoming, drafts and sold out', target: 'myListings' },
+  { icon: 'tag', label: 'Sell History', sub: 'Every property you asked us to buy', target: 'myListings' },
   { icon: 'heart', label: 'Saved Properties', sub: 'Your saved properties', target: 'favorites' },
+  { icon: 'bell', label: 'Notifications', sub: 'Updates on enquiries, visits and offers', target: 'notifications' },
   { icon: 'settings', label: 'Settings', sub: 'App preferences and configuration', target: 'settingsMain' },
   { icon: 'help-circle', label: 'Help & Support', sub: 'Get support and share feedback', target: 'helpFaqs' },
 ];
 
 /** P-01 Profile */
-export function ProfileScreen({ go, onNav }: ScreenProps) {
+export function ProfileScreen({ go, onNav, onGuest }: ScreenProps) {
   const { user, logout, refreshProfile } = useAuth();
   const [unread, setUnread] = useState(0);
-  const [listed, setListed] = useState(0);
+  const [sold, setSold] = useState(0);
   const [showLogout, setShowLogout] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -55,9 +56,9 @@ export function ProfileScreen({ go, onNav }: ScreenProps) {
       }
       try {
         const { items } = await sellRequests.listMySellRequests({ limit: 100 });
-        if (!cancelled) setListed(items.filter(i => i.status !== 'draft').length);
+        if (!cancelled) setSold(items.filter(i => i.status === 'sold').length);
       } catch {
-        if (!cancelled) setListed(0);
+        if (!cancelled) setSold(0);
       }
     })();
     return () => { cancelled = true; };
@@ -68,7 +69,8 @@ export function ProfileScreen({ go, onNav }: ScreenProps) {
     setLoggingOut(true);
     try {
       await logout();
-      go('splash');
+      // Back to Home as a guest (no login wall).
+      onGuest();
     } finally {
       setLoggingOut(false);
       setShowLogout(false);
@@ -130,7 +132,7 @@ export function ProfileScreen({ go, onNav }: ScreenProps) {
           </Press>
         </View>
         <Grid cols={3} gap={8} style={styles.mt16}>
-          {([[0, 'Saved', 'favorites'], [0, 'Enquiries', 'myEnquiries'], [listed, 'Listed', 'myListings']] as [number, string, ScreenName][]).map(([n, l, t]) => (
+          {([[0, 'Saved', 'favorites'], [0, 'Enquiries', 'myEnquiries'], [sold, 'Sold', 'myListings']] as [number, string, ScreenName][]).map(([n, l, t]) => (
             <Press key={l} onPress={() => go(t)} style={styles.stat}>
               <CountUp to={n} dur={900} display s={19} w={800} ls={-0.03} align="center" />
               <T s={10} c={colors.ink500} align="center" style={styles.mt2}>{l}</T>

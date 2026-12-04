@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, KeyboardAvoidingView, PanResponder, Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, elev, ease } from '../../theme';
+import { useTheme } from '../../theme/ThemeContext';
 import { buzz } from './Press';
 import { T } from './T';
 
@@ -18,6 +19,7 @@ export interface SheetProps {
  */
 export function DragSheet({ children, onClose, title, contentStyle }: SheetProps) {
   const insets = useSafeAreaInsets();
+  const theme = useTheme();
   const y = useRef(new Animated.Value(600)).current;
   const [closing, setClosing] = useState(false);
   const closeRef = useRef(onClose);
@@ -57,7 +59,7 @@ export function DragSheet({ children, onClose, title, contentStyle }: SheetProps
         <Pressable style={StyleSheet.absoluteFill} onPress={dismiss} accessibilityLabel="Close" />
       </Animated.View>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <Animated.View style={[styles.sheet, { transform: [{ translateY: y }] }]}>
+        <Animated.View style={[styles.sheet, { backgroundColor: theme.surface, transform: [{ translateY: y }] }]}>
           <View style={styles.handleArea} {...pan.panHandlers}>
             <View style={styles.handle} />
           </View>

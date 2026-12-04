@@ -136,7 +136,7 @@ export function SellEnquiriesScreen({ go, back, ctx }: ScreenProps) {
         {loading ? (
           <View style={styles.empty}><T s={13} c={colors.ink400}>Loading enquiries…</T></View>
         ) : list.length === 0 ? (
-          <View style={styles.empty}><EmptyGlyph name="inbox" /><T s={13} c={colors.ink400} style={styles.mt8}>No enquiries yet</T></View>
+          <View style={styles.empty}><EmptyGlyph name="inbox" /><T s={13} c={colors.ink400} style={styles.mt8}>No enquiries in this category</T></View>
         ) : (
           <View style={styles.gap8}>
             {list.map(e => (
@@ -338,7 +338,7 @@ export function SellChatScreen({ back, ctx }: ScreenProps) {
                 <T s={13} c={me ? colors.white : colors.ink900}>{m.text}</T>
                 {(m.offer || m.counter) ? (
                   <View style={[styles.offerTag, me ? styles.offerMe : styles.offerThem]}>
-                    <T s={12} w={600} c={me ? colors.white : colors.emerald700}>{m.offer ? 'Offer: ' : 'Counter: '}{formatINR((m.offer || m.counter) as number)}</T>
+                    <T s={12} w={600} c={me ? colors.white : colors.emerald700}>{m.offer ? '💰 Offer: ' : '↩️ Counter: '}{formatINR((m.offer || m.counter) as number)}</T>
                   </View>
                 ) : null}
                 <T s={9.5} c={me ? 'rgba(255,255,255,0.7)' : colors.ink400} style={styles.mt4}>{m.time}</T>
@@ -348,7 +348,14 @@ export function SellChatScreen({ back, ctx }: ScreenProps) {
         })}
       </View>
       <View style={styles.composer}>
+        {/* Quick actions pre-fill the message box */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quick} style={styles.quickWrap}>
+          <Chip icon="tag" onPress={() => setDraft('My counter offer: ₹')}>Send counter</Chip>
+          <Chip icon="calendar" onPress={() => setDraft('Would you like to schedule a site visit? I can do ')}>Suggest visit</Chip>
+          <Chip icon="file-text" onPress={() => setDraft('Sharing the property documents: ')}>Share docs</Chip>
+        </ScrollView>
         <View style={styles.inputRow}>
+          <Pressable onPress={() => setDraft(d => d || 'Sharing the property documents: ')} style={styles.clip} accessibilityLabel="Attach"><Icon name="paperclip" size={14} /></Pressable>
           <TextInput value={draft} onChangeText={setDraft} onSubmitEditing={() => void send()} returnKeyType="send" placeholder="Type a message…" placeholderTextColor={colors.ink400} style={styles.input} />
           <Pressable onPress={() => void send()} style={styles.send} accessibilityLabel="Send"><Icon name="send" size={14} color="white" /></Pressable>
         </View>
@@ -396,6 +403,9 @@ const styles = StyleSheet.create({
   offerThem: { backgroundColor: colors.emerald50, borderColor: colors.emerald200 },
   composer: { paddingHorizontal: 12, paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.ink200, backgroundColor: colors.white },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  quickWrap: { flexGrow: 0, marginBottom: 8 },
+  quick: { gap: 8 },
+  clip: { width: 36, height: 36, borderRadius: 9999, backgroundColor: colors.ink100, alignItems: 'center', justifyContent: 'center' },
   input: { flex: 1, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 9999, backgroundColor: colors.ink100, ...type(14), lineHeight: 20, color: colors.ink900 },
   send: { width: 36, height: 36, borderRadius: 9999, backgroundColor: colors.brand600, alignItems: 'center', justifyContent: 'center' },
 });

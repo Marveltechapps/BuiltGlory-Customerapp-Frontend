@@ -1,4 +1,4 @@
-import { apiRequest, apiRequestPage } from '../api';
+import { apiData, apiRequestPage } from '../api';
 import type { Property, PropertyQuery } from '../types/property';
 
 /** GET /properties (public) — visible, unsold listings with filters and pagination. */
@@ -9,16 +9,16 @@ export const listProperties = (
 
 /** GET /properties/:propertyId (public) — 404 once the listing is sold or withdrawn. */
 export const getProperty = (propertyId: string, signal?: AbortSignal) =>
-  apiRequest<Property>(`/properties/${propertyId}`, { signal });
+  apiData<Property>(`/properties/${propertyId}`, { signal });
 
 /** POST /properties/:propertyId/save */
 export const saveProperty = (propertyId: string) =>
-  apiRequest<Property>(`/properties/${propertyId}/save`, { method: 'POST' });
+  apiData<Property>(`/properties/${propertyId}/save`, { method: 'POST' });
 
 /** DELETE /properties/:propertyId/save (204) */
 export const unsaveProperty = (propertyId: string) =>
-  apiRequest<void>(`/properties/${propertyId}/save`, { method: 'DELETE' });
+  apiData<void>(`/properties/${propertyId}/save`, { method: 'DELETE' });
 
 /** GET /me/favorites */
 export const listFavorites = (signal?: AbortSignal) =>
-  apiRequest<Property[]>('/me/favorites', { signal });
+  apiData<Property[]>('/me/favorites', { signal });

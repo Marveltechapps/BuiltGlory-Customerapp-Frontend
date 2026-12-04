@@ -6,7 +6,7 @@ import {
   fontFor,
   type FontWeightKey,
 } from './typography';
-import { meshes, shadows } from './shadows';
+import { meshes, shadowTokens as shadows } from './shadows';
 import { radius } from './spacing';
 
 /**

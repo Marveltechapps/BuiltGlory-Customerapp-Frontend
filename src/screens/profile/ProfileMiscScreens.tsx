@@ -134,9 +134,9 @@ function EmptyShell({ back, title, icon, heading, body, action }: { back: () => 
 /** P-06 No listings */
 export function NoListingsScreen({ go, back }: ScreenProps) {
   return (
-    <EmptyShell back={back} title="My Listings" icon="tag" heading="You haven't listed any properties yet."
-      body="List your property and start receiving verified buyer enquiries."
-      action={<Btn icon="plus" style={styles.selfCenter} onPress={() => go('sellType')}>List a Property</Btn>} />
+    <EmptyShell back={back} title="Sell History" icon="tag" heading="You haven't asked us to buy a property yet."
+      body="Send your property to Builtglory and get an offer after verification."
+      action={<Btn icon="plus" style={styles.selfCenter} onPress={() => go('sellType')}>Sell a property</Btn>} />
   );
 }
 

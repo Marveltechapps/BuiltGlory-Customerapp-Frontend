@@ -1,16 +1,16 @@
-import { apiRequest, apiRequestPage } from '../api';
+import { apiData, apiRequestPage } from '../api';
 import type { CreateTokenPaymentRequest, Payment } from '../types/payment';
 
 /** POST /payments/token: records a manual escrow token payment for admin verification. */
 export const createTokenPayment = (body: CreateTokenPaymentRequest) =>
-  apiRequest<Payment>('/payments/token', {
+  apiData<Payment>('/payments/token', {
     method: 'POST',
     body: { type: 'token', currency: 'INR', ...body },
   });
 
 /** POST /payments/:paymentId/cancel */
 export const cancelPayment = (paymentId: string) =>
-  apiRequest<Payment>(`/payments/${paymentId}/cancel`, { method: 'POST' });
+  apiData<Payment>(`/payments/${paymentId}/cancel`, { method: 'POST' });
 
 /** GET /me/payments */
 export const listMyPayments = (

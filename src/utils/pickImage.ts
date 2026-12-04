@@ -21,15 +21,16 @@ const ALLOWED_TYPES = new Set([
   'image/jpg',
   'image/png',
   'image/webp',
-  'image/heic',
-  'image/heif',
 ]);
 
 function toPicked(asset: Asset | undefined): PickedImage | null {
   if (!asset?.uri) return null;
   const type = (asset.type || 'image/jpeg').toLowerCase();
-  if (type && !ALLOWED_TYPES.has(type) && !type.startsWith('image/')) {
-    throw new Error('Only image files are allowed (JPEG, PNG, WEBP, HEIC).');
+  if (!ALLOWED_TYPES.has(type)) {
+    throw new Error('Use a JPEG, PNG, or WEBP image. Other files are not accepted.');
+  }
+  if (typeof asset.fileSize === 'number' && asset.fileSize <= 0) {
+    throw new Error('That file is empty.');
   }
   if (typeof asset.fileSize === 'number' && asset.fileSize > MAX_BYTES) {
     throw new Error('Image must be 25 MB or smaller.');

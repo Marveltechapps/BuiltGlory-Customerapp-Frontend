@@ -21,19 +21,16 @@ import { useToast } from '../../context/ToastContext';
 import { useResource } from '../../lib/useResource';
 import { useNav } from '../../navigation/NavContext';
 import type { ScreenName } from '../../navigation/types';
-import { listContent } from '../../services/content.service';
-import {
-  requestCallback,
-  submitFeedback,
-} from '../../services/support.service';
+import { useFaqs } from '../../hooks/useFaqs';
+import { requestCallback } from '../../services/callbacks.service';
+import { listContent, toContentItem } from '../../services/content.service';
+import { submitFeedback } from '../../services/feedback.service';
 import type { ContentItem } from '../../types/content';
 import { palette, tw, twh } from '../../theme';
 import { errorMessage } from '../../utils/errorMessage';
 import { timeAgo } from '../../utils/format';
 import { buzz } from '../../utils/haptics';
 import { openUrl } from '../../utils/links';
-import { useFaqs } from '../home/HelpScreen';
-
 const OFFER_COLORS = ['#1A6FFF', '#10B981', '#F59E0B', '#8B5CF6'];
 const isIcon = (v: unknown): v is IconName =>
   typeof v === 'string' && v in ICON_NODES;
@@ -44,7 +41,10 @@ export function OffersScreen() {
   const { isSignedIn } = useAuth();
   const nav = useNav();
   const res = useResource(
-    signal => listContent({ section: 'banner', limit: 50 }, signal),
+    signal =>
+      listContent({ section: 'banner', limit: 50 }, signal).then(page =>
+        page.items.map(toContentItem),
+      ),
     [],
   );
   const [claimed, setClaimed] = useState<string[]>([]);
@@ -169,7 +169,10 @@ const CAT_COLOR: Record<string, BadgeColor> = {
 export function NewsInsightsScreen() {
   const [article, setArticle] = useState<ContentItem | null>(null);
   const res = useResource(
-    signal => listContent({ section: 'news', limit: 50 }, signal),
+    signal =>
+      listContent({ section: 'news', limit: 50 }, signal).then(page =>
+        page.items.map(toContentItem),
+      ),
     [],
   );
   const items = res.data ?? [];
@@ -494,7 +497,8 @@ const styles = StyleSheet.create({
   read: tw('ml-auto text-[11px] text-brand-600 font-bold'),
   articleScroll: { maxHeight: 460 },
   articleText: tw('text-[13px] text-ink-700 leading-relaxed'),
-  logo: { borderRadius: 12 },
+  mt3: { marginTop: 12 },
+  version: { alignItems: 'center', paddingVertical: 16, gap: 8 },
   logo: tw('w-12 h-12 rounded-xl bg-brand-600 items-center justify-center'),
   logoText: tw('text-white font-black text-xl'),
   brand: tw('text-[15px] font-bold text-ink-900'),

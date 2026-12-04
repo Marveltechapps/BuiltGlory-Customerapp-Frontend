@@ -14,7 +14,7 @@ import type { ScreenProps } from '../../navigation/types';
 import { getMyEnquiry } from '../../services/enquiry.service';
 import { getProperty } from '../../services/property.service';
 import type { BuyEnquiry } from '../../types/enquiry';
-import type { User } from '../../types/user';
+import type { SessionUser } from '../../lib/session';
 import { tw } from '../../theme';
 import {
   dateKey,
@@ -33,7 +33,7 @@ type Action = { label: string; onPress: () => void };
 /** The 10-step buyer pipeline derived from the enquiry, its visits and the linked sales deal. */
 function buyerSteps(
   e: BuyEnquiry,
-  user: User | null,
+  user: SessionUser | null,
   act: (key: string) => Action | null,
 ): TimelineStep[] {
   const deal = e.deal;

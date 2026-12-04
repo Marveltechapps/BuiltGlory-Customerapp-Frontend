@@ -10,14 +10,13 @@ import { T } from '../../components/T';
 import { useFavorites } from '../../context/FavoritesContext';
 import { useNav, useRefocus } from '../../navigation/NavContext';
 import { tw } from '../../theme';
-import { toPropertyView } from '../../utils/property';
 
 /** B-14 Saved properties (GET /me/favorites; heart toggles DELETE /properties/:id/save). */
 export function FavoritesScreen() {
   const nav = useNav();
   const fav = useFavorites();
   const list = useMemo(
-    () => fav.items.filter(p => fav.ids.has(p._id)).map(toPropertyView),
+    () => fav.items.filter(p => Boolean(p._id) && fav.ids.has(p._id as string)),
     [fav.items, fav.ids],
   );
   useRefocus(() => {
@@ -56,11 +55,11 @@ export function FavoritesScreen() {
           <View style={styles.list}>
             {list.map(p => (
               <PropertyCard
-                key={p.id}
+                key={p._id || p.id}
                 p={p}
                 variant="compact"
                 onPress={() =>
-                  nav.go('propertyDetail', { id: p.id, property: p })
+                  nav.go('propertyDetail', { id: p._id || p.id, property: p })
                 }
               />
             ))}

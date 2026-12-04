@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { Icon } from '../../components/icons/Icon';
 import { Grid } from '../../components/layout/Grid';
 import { Screen, TopBar } from '../../components/layout/Screen';
@@ -7,8 +7,8 @@ import { PhotoPlaceholder } from '../../components/PhotoPlaceholder';
 import { Badge } from '../../components/ui/Badge';
 import { T } from '../../components/ui/T';
 import type { ScreenProps } from '../../navigation/types';
+import { satelliteTiles } from '../../components/MapCanvas';
 import { colors, ring } from '../../theme';
-import { pad2 } from '../../utils/format';
 
 const ROOMS = ['Living', 'Kitchen', 'Master Bed', 'Bed 2', 'Bathroom', 'Balcony'];
 
@@ -56,54 +56,79 @@ export function VRTourScreen({ back, ctx }: ScreenProps) {
   );
 }
 
-// 2×2 Esri World Imagery tiles over Adyar, Chennai (same tiles as the design).
-const TILES: [number, number][] = [[30379, 47379], [30379, 47380], [30380, 47379], [30380, 47380]];
-
-/** B-08 Aerial drone view */
-export function AerialScreen({ back }: ScreenProps) {
+/** B-08 Aerial drone view. Imagery is the listing coordinate, never a stand-in city. */
+export function AerialScreen({ back, ctx }: ScreenProps) {
+  const latitude = ctx?.p?.latitude;
+  const longitude = ctx?.p?.longitude;
+  const tiles = typeof latitude === 'number' && typeof longitude === 'number' ? satelliteTiles(latitude, longitude, 16) : [];
+  const has = tiles.length === 4;
   const [playing, setPlaying] = useState(true);
   const [time, setTime] = useState(28);
+  const [boost, setBoost] = useState(0);
+  const [dim, setDim] = useState(true);
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || !has) return;
     const t = setInterval(() => setTime(s => (s + 1) % 90), 100);
     return () => clearInterval(t);
-  }, [playing]);
+  }, [playing, has]);
+  const scale = 1 + (time % 90) / 900 + boost;
+  const tools: [string, string, () => void][] = [
+    ['compass', 'N orient', () => { setTime(0); setBoost(0); }],
+    ['zoom-in', 'Zoom', () => setBoost(b => (b >= 0.6 ? 0 : b + 0.2))],
+    ['layers', 'Layers', () => setDim(d => !d)],
+    ['download', 'Save', () => {
+      if (!has) return;
+      void Share.share({ message: `${ctx?.p?.title || 'Property'} — https://maps.google.com/?q=${latitude},${longitude}` });
+    }],
+  ];
   return (
     <Screen dark>
       <TopBar onBack={back} title="Aerial Drone View" dark />
       <View style={styles.px4}>
         <View style={styles.aerial}>
-          <View style={[StyleSheet.absoluteFill, styles.tiles, { transform: [{ scale: 1 + (time % 90) / 900 }] }]}>
-            {[0, 1].map(r => (
-              <View key={r} style={styles.tileRow}>
-                {TILES.slice(r * 2, r * 2 + 2).map(([ty, tx]) => (
-                  <Image key={ty + '-' + tx} source={{ uri: `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/16/${ty}/${tx}` }} style={styles.tile} resizeMode="cover" />
+          {has ? (
+            <>
+              <View style={[StyleSheet.absoluteFill, styles.tiles, { transform: [{ scale }] }]}>
+                {[0, 1].map(r => (
+                  <View key={r} style={styles.tileRow}>
+                    {tiles.slice(r * 2, r * 2 + 2).map(uri => (
+                      <Image key={uri} source={{ uri }} style={styles.tile} resizeMode="cover" />
+                    ))}
+                  </View>
                 ))}
               </View>
-            ))}
-          </View>
-          <View style={styles.target} pointerEvents="none">
-            <View style={styles.targetLabel}><T s={9} w={700} c={colors.amber300}>PROPERTY</T></View>
-          </View>
-          <View style={styles.aerialBadges}><Badge color="rose">● REC</Badge><Badge color="brand">4K · 60fps</Badge></View>
-          <View style={styles.alt}><T s={11} c="#FFFFFF">ALT 120m</T></View>
-          <Pressable onPress={() => setPlaying(!playing)} style={[StyleSheet.absoluteFill, styles.center]} accessibilityLabel={playing ? 'Pause' : 'Play'}>
-            <View style={styles.playCircle}><Icon name={playing ? 'pause' : 'play'} size={22} color="white" /></View>
-          </Pressable>
+              <View style={[styles.target, !dim && styles.targetClear]} pointerEvents="none">
+                <View style={styles.targetLabel}><T s={9} w={700} c={colors.amber300}>PROPERTY</T></View>
+              </View>
+              <View style={styles.aerialBadges} pointerEvents="none"><Badge color="rose">● REC</Badge><Badge color="brand">4K · 60fps</Badge></View>
+              <View style={styles.alt} pointerEvents="none"><T s={11} c="#FFFFFF">ALT 120m</T></View>
+              <Pressable onPress={() => setPlaying(v => !v)} style={[StyleSheet.absoluteFill, styles.center]} accessibilityLabel={playing ? 'Pause' : 'Play'}>
+                <View style={styles.playCircle}><Icon name={playing ? 'pause' : 'play'} size={22} color="white" /></View>
+              </Pressable>
+            </>
+          ) : (
+            <View style={[StyleSheet.absoluteFill, styles.center]}>
+              <T s={13} c="rgba(255,255,255,0.8)" align="center">This listing has no coordinates, so aerial imagery is not available.</T>
+            </View>
+          )}
         </View>
-        <View style={styles.progress}>
-          <T s={11} c="rgba(255,255,255,0.7)">0:{pad2(time)}</T>
-          <View style={styles.track}><View style={[styles.fill, { width: `${time / 0.9}%` }]} /></View>
-          <T s={11} c="rgba(255,255,255,0.7)">1:30</T>
-        </View>
-        <Grid cols={4} gap={8} style={styles.mt16}>
-          {([['compass', 'N orient'], ['zoom-in', 'Zoom'], ['layers', 'Layers'], ['download', 'Save']] as [string, string][]).map(([i, l]) => (
-            <Pressable key={l} style={styles.tool} accessibilityRole="button">
-              <Icon name={i} size={18} color="white" style={styles.mb4} />
-              <T s={10.5} c="#FFFFFF" align="center">{l}</T>
-            </Pressable>
-          ))}
-        </Grid>
+        {has && (
+          <>
+            <View style={styles.progress}>
+              <T s={11} c="rgba(255,255,255,0.7)">0:{String(time).padStart(2, '0')}</T>
+              <View style={styles.track}><View style={[styles.fill, { width: `${time / 0.9}%` }]} /></View>
+              <T s={11} c="rgba(255,255,255,0.7)">1:30</T>
+            </View>
+            <Grid cols={4} gap={8} style={styles.mt16}>
+              {tools.map(([ic, l, fn]) => (
+                <Pressable key={l} onPress={fn} style={styles.tool} accessibilityRole="button">
+                  <Icon name={ic} size={18} color="white" style={styles.mb4} />
+                  <T s={10.5} c="#FFFFFF">{l}</T>
+                </Pressable>
+              ))}
+            </Grid>
+          </>
+        )}
       </View>
     </Screen>
   );
@@ -132,6 +157,7 @@ const styles = StyleSheet.create({
   tileRow: { flex: 1, flexDirection: 'row' },
   tile: { flex: 1, height: '100%' },
   target: { position: 'absolute', left: '50%', top: '50%', width: 56, height: 56, marginLeft: -28, marginTop: -28, borderRadius: 8, boxShadow: `${ring(colors.amber300, 2)}, 0 0 0 9999px rgba(0,0,0,0.3)` },
+  targetClear: { boxShadow: ring(colors.amber300, 2) },
   targetLabel: { position: 'absolute', top: -24, left: -40, right: -40, alignItems: 'center' },
   aerialBadges: { position: 'absolute', top: 12, left: 12, flexDirection: 'row', gap: 8 },
   alt: { position: 'absolute', top: 12, right: 12, backgroundColor: 'rgba(0,0,0,0.4)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4 },

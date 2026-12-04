@@ -1,4 +1,3 @@
-import type { PropertyType } from '../types/property';
 import type { IconName } from '../components/Icon';
 
 // UI catalogs from the design reference (data.jsx). These are presentation constants, not records.
@@ -10,7 +9,7 @@ export interface PropertyTypeOption {
   sub: string;
   icon: IconName;
   /** Backend `type` (properties) / `propertyType` (sell requests). */
-  apiType: PropertyType;
+  apiType: string;
 }
 
 // 13 property types (B-01 / SL-01).
@@ -55,7 +54,7 @@ export const PROPERTY_TYPES: PropertyTypeOption[] = [
   },
   {
     id: 'ceo-mansion',
-    label: 'CEO',
+    label: 'Luxury',
     sub: 'Mansion',
     icon: 'crown',
     apiType: 'ceo_mansion',

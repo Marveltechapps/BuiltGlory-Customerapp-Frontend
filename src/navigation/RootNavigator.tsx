@@ -10,13 +10,17 @@ import { GuestGate, GUEST_GATED } from '../screens/profile/GuestScreens';
 import { MissingScreen } from '../screens/global/MissingScreen';
 import { DEV_START } from '../config/devStart';
 import { session } from '../lib/session';
+import { restoreNriMode } from '../context/journeyStore';
 import * as propertiesService from '../services/properties.service';
+import { restorableStack } from './launch';
 import { SCREENS, flowOf } from './screens';
 import type { Ctx, GateInfo, NavEntry, ScreenName, ScreenProps, TabId } from './types';
+import { setPushOpenHandler, startPush, type PushData } from '../services/push';
+import { readJson, STORAGE_KEYS, writeJson } from '../utils/storage';
 
-const ONBOARDING: ScreenName[] = ['splash', 'onboarding', 'login', 'otp', 'profileSetup', 'locationType', 'terms', 'permissions', 'home'];
+const ONBOARDING: ScreenName[] = ['splash', 'onboarding', 'login', 'otp', 'profileSetup', 'createPassword', 'locationType', 'terms', 'permissions', 'home'];
 /** Screens drawn on a dark hero, so the status bar text is light. */
-const LIGHT_STATUS: ScreenName[] = ['home'];
+const LIGHT_STATUS: ScreenName[] = ['home', 'organic'];
 
 /**
  * App navigator: a local stack in useState (no React Navigation), with the
@@ -28,7 +32,7 @@ export function RootNavigator() {
     (__DEV__ && DEV_START?.length ? DEV_START : (['splash'] as ScreenName[])).map(screen => ({ screen, ctx: {} })));
   const [fav, setFav] = useState<Set<string>>(() => new Set());
   const [coach, setCoach] = useState(false);
-  const [coachSeen, setCoachSeen] = useState(false);
+  const [coachSeen, setCoachSeen] = useState<boolean | null>(null);
   const [guest, setGuest] = useState(false);
   const [gate, setGate] = useState<GateInfo | null>(null);
   const guestRef = useRef(false);
@@ -56,11 +60,26 @@ export function RootNavigator() {
     if (target === 'propertyDetail' && ctx?.p?.soldOut) target = 'soldOut';
     const reason = GUEST_GATED[target];
     if (guestRef.current && reason) { buzz(10); setGate({ reason, target, ctx }); return; }
-    setStack(s => [...s, { screen: target, ctx }]);
+    if (target === 'splash') {
+      void writeJson(STORAGE_KEYS.navStack, []);
+      setStack([{ screen: 'splash', ctx: {} }]);
+      return;
+    }
+    setStack(s => {
+      const entry = { screen: target, ctx };
+      if (s.length === 1 && s[0].screen === 'splash') {
+        const saved = Array.isArray(ctx.restore) ? ctx.restore.filter((name): name is ScreenName => typeof name === 'string') : [];
+        if (target === 'home' && restorableStack(saved)) {
+          return saved.map(name => ({ screen: name, ctx: {} }));
+        }
+        return [entry];
+      }
+      return [...s, entry];
+    });
   }, []);
 
   const back = useCallback(() => {
-    setStack(s => (s.length > 1 ? s.slice(0, -1) : s[0].screen === 'home' ? s : [{ screen: 'home', ctx: {} }]));
+    setStack(s => (s.length > 1 ? s.slice(0, -1) : s));
   }, []);
 
   const jump = useCallback((screen: ScreenName) => {
@@ -108,6 +127,25 @@ export function RootNavigator() {
     });
   }, [isHydrating, onSessionExpired]);
 
+  // Register this device for Builtglory push once a customer is signed in.
+  useEffect(() => {
+    if (!isAuthenticated || isHydrating) return;
+    const open = (data: PushData) => {
+      const key = data.screenKey || data.screen;
+      const target = key && key in SCREENS ? (key as ScreenName) : 'notifications';
+      const id = data.propertyId || data.enquiryId || data.sellRequestId || data.listingId || data.dealId || data.entityId;
+      setStack(target === 'home'
+        ? [{ screen: 'home', ctx: {} }]
+        : [{ screen: 'home', ctx: {} }, { screen: target, ctx: id ? { id, propertyId: data.propertyId, enquiryId: data.enquiryId } : {} }]);
+    };
+    setPushOpenHandler(open);
+    const stop = startPush();
+    return () => {
+      setPushOpenHandler(null);
+      stop();
+    };
+  }, [isAuthenticated, isHydrating]);
+
   // Load favorites when authenticated; clear when signed out.
   useEffect(() => {
     if (!isAuthenticated) {
@@ -128,19 +166,46 @@ export function RootNavigator() {
     return () => { cancelled = true; };
   }, [isAuthenticated]);
 
-  // Coach marks on the first visit to Home.
+  useEffect(() => { void restoreNriMode(); }, []);
+
   useEffect(() => {
-    if (cur.screen === 'home' && !coachSeen) {
-      const t = setTimeout(() => { setCoach(true); setCoachSeen(true); }, 800);
+    let cancelled = false;
+    readJson<boolean>(STORAGE_KEYS.coachSeen, false).then(seen => {
+      if (!cancelled) setCoachSeen(Boolean(seen));
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  // Remember the tab the signed-in user was on. Detail screens are not restored without their record.
+  useEffect(() => {
+    if (stack.some(entry => entry.screen === 'splash')) return;
+    const names = stack.map(entry => entry.screen);
+    if (restorableStack(names)) void writeJson(STORAGE_KEYS.navStack, names);
+  }, [stack]);
+
+  // Coach marks only until the user has seen them once on this phone.
+  useEffect(() => {
+    if (cur.screen === 'home' && coachSeen === false) {
+      const t = setTimeout(() => {
+        void readJson<boolean>(STORAGE_KEYS.coachSeen, false).then(seen => {
+          if (seen) {
+            setCoachSeen(true);
+            return;
+          }
+          setCoach(true);
+          setCoachSeen(true);
+          void writeJson(STORAGE_KEYS.coachSeen, true);
+        });
+      }, 800);
       return () => clearTimeout(t);
     }
   }, [cur.screen, coachSeen]);
 
   const enterGuest = useCallback(() => { setGuest(true); buzz(); jump('home'); }, [jump]);
-  const signIn = useCallback((resume?: GateInfo) => {
+  const signIn = useCallback((resume?: GateInfo | null, mode?: 'signin' | 'signup') => {
     pending.current = resume ?? null;
     setGate(null);
-    setStack(s => [...s, { screen: 'login', ctx: { fromGuest: true } }]);
+    setStack(s => [...s, { screen: 'login', ctx: mode ? { fromGuest: true, mode } : { fromGuest: true } }]);
   }, []);
   const finishGuestSignIn = useCallback(() => {
     const r = pending.current;
@@ -150,15 +215,25 @@ export function RootNavigator() {
   }, []);
 
   const onNext = useCallback(() => {
+    if (cur.screen === 'onboarding') void writeJson(STORAGE_KEYS.onboardingSeen, true);
     if (guestRef.current && cur.screen === 'otp') { finishGuestSignIn(); return; }
-    if (cur.screen === 'otp' && session.authMode !== 'signup') { jump('home'); return; }
+    if (cur.screen === 'otp' && session.authMode !== 'signup') {
+      if (session.user?.hasPassword) jump('home');
+      else go('createPassword');
+      return;
+    }
     const i = ONBOARDING.indexOf(cur.screen);
     if (i >= 0 && i < ONBOARDING.length - 1) go(ONBOARDING[i + 1]);
   }, [cur.screen, finishGuestSignIn, jump, go]);
 
   const screenProps: ScreenProps = {
     go, back, jump, ctx: cur.ctx, fav: guest ? new Set() : fav, toggleFav, onNav, guest, signIn, onGuest: enterGuest,
-    onNext, onDone: () => go('login'),
+    params: cur.ctx,
+    // No login wall: onboarding ends on Home as a guest.
+    onNext, onDone: () => {
+      void writeJson(STORAGE_KEYS.onboardingSeen, true);
+      enterGuest();
+    },
   };
 
   // ─── Android hardware back ──────────────────────────────────
@@ -167,7 +242,6 @@ export function RootNavigator() {
       if (gate) { setGate(null); return true; }
       if (coach) { setCoach(false); return true; }
       if (stack.length > 1) { back(); return true; }
-      if (cur.screen !== 'home' && cur.screen !== 'splash') { back(); return true; }
       return false;
     });
     return () => sub.remove();
@@ -189,8 +263,7 @@ export function RootNavigator() {
   const stackLen = useRef(stack.length);
   stackLen.current = stack.length;
   const edge = useRef(PanResponder.create({
-    onStartShouldSetPanResponder: () => stackLen.current > 1,
-    onMoveShouldSetPanResponder: (_, g) => stackLen.current > 1 && g.dx > 4,
+    onMoveShouldSetPanResponder: (_, g) => stackLen.current > 1 && g.x0 < 28 && g.dx > 24 && g.dx > Math.abs(g.dy) * 2,
     onPanResponderMove: (_, g) => edgeX.setValue(Math.max(0, g.dx)),
     onPanResponderRelease: (_, g) => {
       if (g.dx > width * 0.3) {

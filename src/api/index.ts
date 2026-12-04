@@ -34,18 +34,21 @@ export class ApiError extends Error {
   readonly code: string;
   readonly details?: ApiErrorDetail[];
   readonly status: number;
+  readonly isNetwork: boolean;
 
   constructor(
     code: string,
     message: string,
     status: number,
     details?: ApiErrorDetail[],
+    isNetwork = false,
   ) {
     super(message);
     this.name = 'ApiError';
     this.code = code;
     this.status = status;
     this.details = details;
+    this.isNetwork = isNetwork;
   }
 }
 
@@ -78,7 +81,7 @@ export function buildQuery(params?: QueryParams): string {
   if (!params) return '';
   const parts: string[] = [];
   for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === null) continue;
+    if (value === undefined || value === null || value === '') continue;
     let raw: string;
     if (Array.isArray(value)) {
       raw = value
@@ -130,6 +133,8 @@ export type ApiRequestOptions = {
   headers?: Record<string, string>;
   /** Skip the one-shot refresh+retry on 401. */
   skipAuthRefresh?: boolean;
+  /** When false, do not attach the saved access token. */
+  auth?: boolean;
 };
 
 function isFormDataBody(body: unknown): body is FormData {
@@ -243,7 +248,7 @@ export async function apiRequest<T>(
     headers['Content-Type'] = 'application/json';
   }
 
-  const token = getAccessToken();
+  const token = options.auth === false ? null : getAccessToken();
   if (token && !headers.Authorization) {
     headers.Authorization = `Bearer ${token}`;
   }
@@ -255,12 +260,18 @@ export async function apiRequest<T>(
       : JSON.stringify(options.body);
   }
 
-  const response = await fetch(url, {
-    method,
-    headers,
-    body: bodyInit,
-    signal: options.signal,
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers,
+      body: bodyInit,
+      signal: options.signal,
+    });
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    throw new ApiError('NETWORK_ERROR', 'Network request failed', 0, undefined, true);
+  }
 
   const text = await response.text();
   const payload = parseJsonSafe(text);
@@ -297,6 +308,23 @@ export async function apiRequest<T>(
 
   // Some endpoints may return bare payloads; treat as data.
   return { data: payload as T };
+}
+
+/** The resource inside a success envelope. Screens that render one record use this. */
+export async function apiData<T>(
+  path: string,
+  options: ApiRequestOptions = {},
+): Promise<T> {
+  const { data } = await apiRequest<T>(path, options);
+  return data;
+}
+
+/** A paginated list. Callers read `.data` for the rows and `.meta` for the page. */
+export function apiRequestPage<T>(
+  path: string,
+  options: ApiRequestOptions = {},
+): Promise<ApiSuccess<T[]>> {
+  return apiRequest<T[]>(path, options);
 }
 
 export type ApiUploadFields = Record<string, string | undefined | null>;

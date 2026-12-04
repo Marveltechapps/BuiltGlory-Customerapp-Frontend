@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, ease, ring } from '../../theme';
@@ -16,22 +16,15 @@ const ITEMS: { id: TabId; label: string; icon: string }[] = [
 export const NAV_HEIGHT = 64;
 
 function NavIcon({ name, on }: { name: string; on: boolean }) {
-  const t = useRef(new Animated.Value(on ? 0 : 1)).current;
-  const dot = useRef(new Animated.Value(0)).current;
+  const t = useRef(new Animated.Value(on ? 1 : 0)).current;
   useEffect(() => {
-    if (!on) { t.setValue(1); dot.setValue(0); return; }
-    t.setValue(0);
-    Animated.timing(t, { toValue: 1, duration: 600, easing: ease.navPop, useNativeDriver: true }).start();
-    Animated.timing(dot, { toValue: 1, duration: 400, delay: 150, easing: ease.spring, useNativeDriver: true }).start();
-  }, [on, t, dot]);
-  const scale = on ? t.interpolate({ inputRange: [0, 0.55, 1], outputRange: [0.7, 1.22, 1.1] }) : 1;
-  const ty = on ? t.interpolate({ inputRange: [0, 0.55, 1], outputRange: [4, -3, -1] }) : 0;
+    Animated.timing(t, { toValue: on ? 1 : 0, duration: 220, easing: ease.navPop, useNativeDriver: true }).start();
+  }, [on, t]);
+  const scale = t.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] });
   return (
-    <View style={styles.iconBox}>
-      <Animated.View style={{ transform: [{ translateY: ty }, { scale }] }}>
-        <Icon name={name} size={23} color={on ? colors.brand700 : colors.ink500} strokeWidth={on ? 2.4 : 1.8} fill={on ? 'rgba(18,89,212,0.16)' : 'none'} />
-      </Animated.View>
-      {on && <Animated.View style={[styles.dot, { opacity: dot, transform: [{ scale: dot.interpolate({ inputRange: [0, 1], outputRange: [0.86, 1] }) }] }]} />}
+    <View style={styles.iconWrap}>
+      <Animated.View style={[styles.circle, { opacity: t, transform: [{ scale }] }]} />
+      <Icon name={name} size={22} color={on ? colors.brand700 : colors.ink500} strokeWidth={on ? 2.4 : 1.8} fill={on ? 'rgba(18,89,212,0.16)' : 'none'} />
     </View>
   );
 }
@@ -43,24 +36,9 @@ export function BottomNav({ active, onNav, legacy }: {
   legacy?: boolean;
 }) {
   const insets = useSafeAreaInsets();
-  const [w, setW] = useState(0);
-  const idx = ITEMS.findIndex(i => i.id === active);
-  const left = useRef(new Animated.Value(Math.max(0, idx))).current;
-  useEffect(() => {
-    if (idx < 0) return;
-    Animated.timing(left, { toValue: idx, duration: 420, easing: ease.spring, useNativeDriver: true }).start();
-  }, [idx, left]);
   return (
-    <View style={[styles.bar, legacy && styles.legacy, { height: NAV_HEIGHT + insets.bottom, paddingBottom: insets.bottom }]} onLayout={e => setW(e.nativeEvent.layout.width)}>
+    <View style={[styles.bar, legacy && styles.legacy, { height: NAV_HEIGHT + insets.bottom, paddingBottom: insets.bottom }]}>
       <View style={styles.inner}>
-        {w > 0 && (
-          <Animated.View
-            style={[styles.pill, {
-              width: w / 4 - 12,
-              opacity: idx >= 0 ? 1 : 0,
-              transform: [{ translateX: left.interpolate({ inputRange: [0, 3], outputRange: [6, (3 * w) / 4 + 6] }) }],
-            }]} />
-        )}
         {ITEMS.map(it => {
           const on = active === it.id;
           return (
@@ -83,10 +61,8 @@ const styles = StyleSheet.create({
     boxShadow: '0 -6px 24px -10px rgba(15,23,42,0.18)',
   },
   legacy: { borderTopLeftRadius: 22, borderTopRightRadius: 22 },
-  inner: { height: NAV_HEIGHT, paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  pill: { position: 'absolute', top: 4, left: 0, height: 52, borderRadius: 16, backgroundColor: colors.brand50, boxShadow: ring(colors.brand100) },
-  item: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 4 },
-  iconBox: { width: 23, height: 23 },
-  // .navic-on::after: 4px dot centred 5px below the icon
-  dot: { position: 'absolute', left: 9.5, top: 24, width: 4, height: 4, borderRadius: 9999, backgroundColor: colors.brand700 },
+  inner: { height: NAV_HEIGHT, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center' },
+  item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  iconWrap: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  circle: { position: 'absolute', width: 40, height: 40, borderRadius: 20, backgroundColor: colors.brand50, boxShadow: ring(colors.brand100) },
 });

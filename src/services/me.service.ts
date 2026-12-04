@@ -13,7 +13,7 @@ export async function getMe(signal?: AbortSignal): Promise<UserApi> {
 }
 
 export async function patchMe(
-  body: Partial<UserApi> & Record<string, unknown>,
+  body: Partial<UserApi>,
   signal?: AbortSignal,
 ): Promise<UserApi> {
   const { data } = await apiRequest<UserApi>('/me', {
@@ -24,10 +24,13 @@ export async function patchMe(
   return data;
 }
 
-export async function setPassword(password: string): Promise<UserApi | { ok: boolean }> {
-  const { data } = await apiRequest<UserApi | { ok: boolean }>('/me/password', {
+export async function setPassword(
+  password: string,
+  currentPassword?: string,
+): Promise<{ updated: boolean; hasPassword?: boolean }> {
+  const { data } = await apiRequest<{ updated: boolean; hasPassword?: boolean }>('/me/password', {
     method: 'PUT',
-    body: { password },
+    body: { password, ...(currentPassword ? { currentPassword } : {}) },
   });
   return data;
 }

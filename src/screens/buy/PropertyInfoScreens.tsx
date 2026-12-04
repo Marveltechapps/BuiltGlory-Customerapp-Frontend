@@ -90,6 +90,7 @@ export function LocationScreen(props: ScreenProps) {
           <Screen>
             <TopBar onBack={back} title="Location" sub={`${p.location}, ${p.city}`} />
             <View style={styles.locBody}>
+              {typeof p.latitude === 'number' && typeof p.longitude === 'number' ? (
               <Pressable onPress={() => go('mapView', { p })} style={styles.bigMap} accessibilityRole="button">
                 <TileMap latitude={p.latitude} longitude={p.longitude} zoom={15} style={StyleSheet.absoluteFill} />
                 <View style={styles.pinCenter} pointerEvents="none">
@@ -97,6 +98,11 @@ export function LocationScreen(props: ScreenProps) {
                 </View>
                 <View style={styles.openMap}><T s={11} w={700}>Open full map</T></View>
               </Pressable>
+              ) : (
+                <View style={styles.bigMap}>
+                  <T s={13} c={colors.ink500} align="center">This listing has no map coordinates yet.</T>
+                </View>
+              )}
               <Card pad={14}>
                 <T s={11} w={700} upper ls={0.08} c={colors.ink400}>Address</T>
                 <T s={14} w={700} style={styles.mt4}>{p.title}</T>
@@ -106,7 +112,7 @@ export function LocationScreen(props: ScreenProps) {
                   <Icon name="arrow-up-right" size={13} color="#1A6FFF" />
                 </Pressable>
               </Card>
-              <View>
+              {near.length ? <View>
                 <SectionTitle>Nearby</SectionTitle>
                 <Grid cols={2} gap={8}>
                   {near.map(n => (
@@ -119,7 +125,7 @@ export function LocationScreen(props: ScreenProps) {
                     </View>
                   ))}
                 </Grid>
-              </View>
+              </View> : null}
               <Btn variant="outline" icon="sparkles" onPress={() => go('advantages', { p })}>See property advantages</Btn>
             </View>
           </Screen>

@@ -24,13 +24,16 @@ import { saveDraft } from '../../context/draftStore';
 import { jFind, jSetListingStage, jUpsertListing, sellStage, useJ, type ListingRecord } from '../../context/journeyStore';
 import { BASE_OFFER, jAgree, jCounter, listingFromCtx, negoOf } from '../../context/sellStore';
 import type { Ctx, ScreenName, ScreenProps } from '../../navigation/types';
+import * as documents from '../../services/documents.service';
 import * as meService from '../../services/me.service';
+import { getMySellRequest, updateMySellRequest } from '../../services/sellRequest.service';
 import * as sellRequests from '../../services/sellRequests.service';
 import type { SellActivityApi } from '../../services/sellRequests.service';
 import { colors, elev, gradients, type } from '../../theme';
 import { formatDateShort } from '../../utils/dates';
 import { errorMessage } from '../../utils/errorMessage';
 import { formatINR } from '../../utils/format';
+import { pickLegalDocument } from '../../utils/pickDocument';
 import { listingRecordFromSellRequest } from '../../utils/sellApi';
 import { useToast } from '../../utils/useToast';
 
@@ -220,30 +223,160 @@ export function DraftSuccessScreen({ go, ctx }: ScreenProps) {
 }
 
 // ─── SL-11 Re-upload documents ───────────────────────────────
-const FLAGGED = [
-  { id: 'title', name: 'Title Document', reason: 'Title document is blurry — please re-scan all 4 pages clearly.' },
-  { id: 'ec', name: 'Encumbrance Certificate', reason: 'Last page is missing. Upload the complete EC.' },
-];
+type FlaggedDoc = {
+  id: string;
+  name: string;
+  documentType: string;
+  documentId?: string | null;
+  reason: string;
+};
 
-export function ReuploadScreen({ go, back }: ScreenProps) {
+const UPLOAD_TIMEOUT_MS = 90_000;
+
+function flaggedFromRows(rows: sellRequests.SellDocumentRow[]): FlaggedDoc[] {
+  const needs = rows.filter(row => row.status === 'rejected' || row.status === 'missing');
+  return needs
+    .filter(row => {
+      const replaced = rows.some(other =>
+        other !== row &&
+        (other.status === 'uploaded' || other.status === 'verified' || other.status === 'pending') &&
+        other.type === row.type &&
+        other.name === row.name &&
+        String(other.createdAt || '') > String(row.createdAt || ''),
+      );
+      return !replaced;
+    })
+    .map((row, index) => ({
+      id: String(row.documentId || `${row.type || 'doc'}-${index}`),
+      name: row.name || row.type || 'Document',
+      documentType: row.type || row.name || 'legal',
+      documentId: row.documentId,
+      reason: row.rejectionReason || (row.status === 'missing'
+        ? 'This document has not been uploaded yet.'
+        : 'This document was not accepted. Upload a clear, complete copy.'),
+    }));
+}
+
+export function ReuploadScreen({ go, back, ctx }: ScreenProps) {
+  const sellRequestId = String(ctx?.sellRequestId || ctx?.lid || '');
+  const [flagged, setFlagged] = useState<FlaggedDoc[]>([]);
+  const [loading, setLoading] = useState(Boolean(sellRequestId));
+  const [loadError, setLoadError] = useState('');
   const [done, setDone] = useState<Record<string, boolean>>({});
-  const allDone = FLAGGED.every(f => done[f.id]);
+  const [stored, setStored] = useState<Record<string, { id: string; url?: string | null }>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [err, setErr] = useState('');
+  const allDone = flagged.length > 0 && flagged.every(f => done[f.id]);
+
+  const load = () => {
+    if (!sellRequestId) {
+      setLoading(false);
+      setFlagged([]);
+      return;
+    }
+    setLoading(true);
+    setLoadError('');
+    sellRequests.listSellDocuments(sellRequestId)
+      .then(page => setFlagged(flaggedFromRows(page.items)))
+      .catch(e => setLoadError(errorMessage(e)))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => { load(); }, [sellRequestId]);
+
+  const reupload = async (item: FlaggedDoc) => {
+    if (busy || done[item.id]) return;
+    if (!sellRequestId) {
+      setErr('Open this from your listing so the file can be attached.');
+      return;
+    }
+    setErr('');
+    let saved = stored[item.id];
+    try {
+      if (!saved) {
+        const file = await pickLegalDocument();
+        if (!file) return;
+        setBusy(item.id);
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
+        let doc;
+        try {
+          doc = await documents.uploadDocument(
+            { uri: file.uri, name: file.name, type: file.type },
+            { ownerType: 'sell_request', ownerId: sellRequestId, purpose: 'legal', documentType: item.documentType },
+            controller.signal,
+          );
+        } finally {
+          clearTimeout(timer);
+        }
+        if (!doc?._id && !doc?.url) {
+          setErr('The server did not confirm this file. It was not marked as uploaded.');
+          return;
+        }
+        saved = { id: doc._id, url: doc.url };
+        setStored(current => ({ ...current, [item.id]: saved! }));
+      } else {
+        setBusy(item.id);
+      }
+      const current = await getMySellRequest(sellRequestId);
+      const next = (current.documents ?? []).map(document =>
+        (item.documentId && document.documentId === item.documentId) || document.name === item.name
+          ? { ...document, documentId: saved!.id, status: 'uploaded' as const, fileUrl: saved!.url || document.fileUrl }
+          : document,
+      );
+      if (!next.some(document => document.documentId === saved!.id)) {
+        next.push({ documentId: saved.id, name: item.name, status: 'uploaded', fileUrl: saved.url || undefined });
+      }
+      await updateMySellRequest(sellRequestId, { documents: next });
+      setDone(currentDone => ({ ...currentDone, [item.id]: true }));
+    } catch (e) {
+      const aborted = e instanceof Error && e.name === 'AbortError';
+      setErr(aborted ? 'Upload timed out. Tap the document to try again.' : errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const submit = async () => {
+    if (!allDone || submitting || !sellRequestId) return;
+    setSubmitting(true);
+    setErr('');
+    try {
+      await sellRequests.submitSellRequest(sellRequestId);
+      go('verificationStatus');
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
-    <Screen footer={<BottomBar><SolidBtn onPress={() => go('verificationStatus')} disabled={!allDone}>Submit for Re-verification</SolidBtn></BottomBar>}>
+    <Screen footer={<BottomBar><SolidBtn onPress={() => { void submit(); }} disabled={!allDone || busy != null || submitting}>{submitting ? 'Submitting…' : 'Submit for Re-verification'}</SolidBtn></BottomBar>}>
       <TopBar onBack={back} title="Re-upload Documents" />
       <View style={styles.body}>
         <View style={styles.warn}>
           <StatusMark kind="warn" size={16} />
           <T s={12} c={colors.amber800} style={styles.flex1}>Only the flagged documents need re-uploading.</T>
         </View>
+        {err ? <T s={12} c={colors.rose600}>{err}</T> : null}
+        {!sellRequestId ? <T s={13} c={colors.ink600}>Open this from your listing so rejected documents can be loaded.</T> : null}
+        {loading ? <T s={13} c={colors.ink500}>Loading documents…</T> : null}
+        {loadError ? (
+          <Pressable onPress={load}><T s={13} c={colors.rose600}>{loadError} Tap to retry.</T></Pressable>
+        ) : null}
+        {!loading && !loadError && sellRequestId && flagged.length === 0 ? (
+          <T s={13} c={colors.ink600}>No rejected documents were returned for this listing.</T>
+        ) : null}
         <View style={styles.gap12}>
-          {FLAGGED.map(f => (
+          {flagged.map(f => (
             <DocCard key={f.id} name={f.name} meta={done[f.id] ? 'New file uploaded ✓' : 'Flagged'} flagged={!done[f.id]} reason={!done[f.id] ? f.reason : null}
               action={
                 <View style={styles.docAction}>
-                  <Pressable onPress={() => setDone(d => ({ ...d, [f.id]: true }))} style={({ pressed }) => [styles.reup, { backgroundColor: done[f.id] ? colors.emerald50 : pressed ? colors.brand700 : colors.brand600 }]}>
+                  <Pressable disabled={busy != null || done[f.id]} onPress={() => { void reupload(f); }} style={({ pressed }) => [styles.reup, { backgroundColor: done[f.id] ? colors.emerald50 : pressed ? colors.brand700 : colors.brand600 }]}>
                     <Icon name={done[f.id] ? 'check' : 'upload'} size={14} color={done[f.id] ? '#10B981' : 'white'} />
-                    <T s={13} w={600} c={done[f.id] ? colors.emerald700 : colors.white}>{done[f.id] ? 'Uploaded' : 'Re-upload'}</T>
+                    <T s={13} w={600} c={done[f.id] ? colors.emerald700 : colors.white}>{busy === f.id ? 'Uploading…' : done[f.id] ? 'Uploaded' : stored[f.id] ? 'Retry' : 'Re-upload'}</T>
                   </Pressable>
                 </View>
               } />
@@ -598,7 +731,10 @@ function SellRegistrationView(props: ScreenProps) {
     appointment?: { date?: string; time?: string; office?: string; address?: string };
     checklist?: string[];
   };
-  const docs = Array.isArray(reg.checklist) ? reg.checklist.map(String) : [];
+  // The listing's own checklist when shared; otherwise the standard documents for registration.
+  const docs = Array.isArray(reg.checklist) && reg.checklist.length
+    ? reg.checklist.map(String)
+    : ['Original title documents', 'Aadhaar & PAN (seller)', 'Latest tax receipts', 'Encumbrance certificate', '2 passport photos'];
   const [checks, setChecks] = useState<Record<string, boolean>>({});
   const [toast, showToast] = useToast(2500);
   const [busy, setBusy] = useState(false);
@@ -696,8 +832,12 @@ function DealCompleteView({ go, ctx }: ScreenProps) {
           <T display s={22} w={700} align="center">Your property has been sold</T>
           <T s={13} c={colors.ink500} lh={1.625} align="center" style={styles.sub250}>Congratulations! The deal for {title} is complete.</T>
           <View style={styles.doneBox}>
-            {(['Payment', 'Registration'] as const).map((k, i) => (
-              <View key={k} style={[styles.doneRow, i > 0 && styles.divider]}>
+            <View style={styles.doneRow}>
+              <T s={13} w={500}>Buyer</T>
+              <T s={12.5} w={700} c={colors.ink900}>Builtglory</T>
+            </View>
+            {(['Payment', 'Registration'] as const).map(k => (
+              <View key={k} style={[styles.doneRow, styles.divider]}>
                 <T s={13} w={500}>{k}</T>
                 <View style={styles.inline4}>
                   <StatusMark kind="success" size={16} />

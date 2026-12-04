@@ -1,33 +1,44 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, AppState, Easing, Image, PanResponder, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { mapProperties } from '../../api/mappers';
 import { EmptyGlyph } from '../../components/hero/StatusHero';
 import { Icon } from '../../components/icons/Icon';
 import { BottomNav } from '../../components/layout/BottomNav';
+import { Grid } from '../../components/layout/Grid';
 import { Screen } from '../../components/layout/Screen';
-import { PhotoPlaceholder } from '../../components/PhotoPlaceholder';
+import { OG, ZoomPhoto } from '../../components/OrganicParts';
 import { PropertyCard } from '../../components/PropertyCard';
-import { Badge } from '../../components/ui/Badge';
-import { CountUp } from '../../components/ui/CountUp';
-import { Float } from '../../components/ui/Float';
-import { Heart } from '../../components/ui/Heart';
-import { Press } from '../../components/ui/Press';
-import { Sheen } from '../../components/ui/Sheen';
+import { CatTile } from '../../components/PropertyTypeGrid';
+import { buzz, Press } from '../../components/ui/Press';
 import { T } from '../../components/ui/T';
+import { PROPERTY_TYPES } from '../../config/sampleData';
 import { useAuth } from '../../context/AuthContext';
-import { coachViews, measureCoachTarget, type CoachKey } from '../../lib/coachTargets';
+import { BF_DEFAULT, openBuyType, searchBuy, setBF } from '../../context/journeyStore';
+import { coachViews, measureCoachTarget, useCoachOpen, type CoachKey } from '../../lib/coachTargets';
+import { useReduceMotion } from '../../lib/useReduceMotion';
 import type { ScreenProps } from '../../navigation/types';
 import * as notifications from '../../services/notifications.service';
 import * as properties from '../../services/properties.service';
-import { colors, elev, gradients, ring } from '../../theme';
+import { colors, gradients } from '../../theme';
 import type { Property } from '../../types/property';
 import { errorMessage } from '../../utils/errorMessage';
-import { formatINR } from '../../utils/format';
+import { HERO_POSTER, photoFor } from '../../utils/photos';
 import { cacheProperties } from '../../utils/propertyCache';
 
-const soft = (rgb: string, a: number) =>
-  `radial-gradient(circle closest-side, rgba(${rgb},${a}) 0%, rgba(${rgb},${a * 0.95}) 25%, rgba(${rgb},${a * 0.5}) 57%, rgba(${rgb},0) 100%)`;
+const HOME_LOCALITIES = ['Adyar', 'Velachery', 'OMR', 'ECR', 'Anna Nagar'];
+/** Banner height in the design (its 375×812 frame has a 44px status bar; both slides share it). */
+const HERO_H = 552;
+const SLIDES = ['Buy and sell', 'Organic homes'];
+const ORGANIC_FEATURES: [string, string][] = [['wind', 'Clean air'], ['droplet', 'Pure water'], ['sun', 'Natural light'], ['flower-2', 'Calm spaces']];
+const SWAP = Easing.bezier(0.4, 0, 0.2, 1);
+
+/** Status-bar backing: invisible while the hero sits behind it, fades in once the hero scrolls away. */
+function HomeStatusStrip({ scrollY, from }: { scrollY: Animated.Value; from: number }) {
+  const insets = useSafeAreaInsets();
+  const opacity = scrollY.interpolate({ inputRange: [from, from + 80], outputRange: [0, 1], extrapolate: 'clamp' });
+  return <Animated.View pointerEvents="none" style={[styles.strip, { height: insets.top, opacity }]} />;
+}
 
 /** Bell that rings three times after 1.2s while there are unread notifications. */
 function LiveBell({ live }: { live: boolean }) {
@@ -47,37 +58,59 @@ function LiveBell({ live }: { live: boolean }) {
   );
 }
 
-function SectionHead({ title, sub, onAll }: { title: string; sub: string; onAll: () => void }) {
-  return (
-    <View style={styles.sectionHead}>
-      <View>
-        <T s={15} w={700}>{title}</T>
-        <T s={11} c={colors.ink500}>{sub}</T>
-      </View>
-      <Pressable onPress={onAll} style={styles.seeAll} accessibilityRole="button">
-        <T s={12} w={600} c={colors.brand600}>See All</T>
-        <Icon name="arrow-right" size={12} color={colors.brand600} />
-      </Pressable>
-    </View>
-  );
-}
-
-/** H-01 Home */
+/**
+ * H-01 Home (web parity): 2-slide hero (photo + search + locality chips · Organic) · entry shortcuts ·
+ * photo categories · property grids · Buy / Sell / NRI tiles.
+ */
 export function HomeScreen({ go, fav, toggleFav, onNav, guest, signIn }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const { isAuthenticated } = useAuth();
   const [unread, setUnread] = useState(0);
-  const [featured, setFeatured] = useState<Property[]>([]);
-  const [upcoming, setUpcoming] = useState<Property[]>([]);
+  const [all, setAll] = useState<Property[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const strip = useRef(new Animated.Value(0)).current;
-  const [stripSolid, setStripSolid] = useState(false);
-  const onScrollY = (y: number) => {
-    const o = Math.min(1, Math.max(0, (y - 200) / 80));
-    strip.setValue(o);
-    if ((o > 0.9) !== stripSolid) setStripSolid(o > 0.9);
-  };
+  const [q, setQ] = useState('');
+  const heroH = HERO_H - 44 + insets.top;
+  const scrollY = useRef(new Animated.Value(0)).current;
+
+  // Hero banner: crossfades every 7s and flips on a sideways swipe. Auto-play pauses while the hero
+  // is touched, while the search box has focus, with Reduce Motion, in the background, and while the
+  // coach marks point at the search box.
+  const [slide, setSlide] = useState(0);
+  const [touching, setTouching] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [appActive, setAppActive] = useState(AppState.currentState === 'active');
+  const reduce = useReduceMotion();
+  const coachOpen = useCoachOpen();
+  const autoPlay = !reduce && !touching && !focused;
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', s => setAppActive(s === 'active'));
+    return () => sub.remove();
+  }, []);
+  useEffect(() => { if (coachOpen) setSlide(0); }, [coachOpen]);
+  useEffect(() => {
+    if (!autoPlay || coachOpen || !appActive) return;
+    const t = setTimeout(() => setSlide(i => (i + 1) % 2), 7000);
+    return () => clearTimeout(t);
+  }, [autoPlay, coachOpen, appActive, slide]);
+  const fade = useRef(new Animated.Value(0)).current;
+  const dots = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(fade, { toValue: slide, duration: 700, easing: SWAP, useNativeDriver: true }).start();
+    Animated.timing(dots, { toValue: slide, duration: 300, easing: SWAP, useNativeDriver: false }).start();
+  }, [slide, fade, dots]);
+  // Two slides: a swipe either way flips. Horizontal drags only, so taps and vertical scrolls pass through.
+  const swipe = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.2,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderRelease: (_, g) => { if (Math.abs(g.dx) > 40) { buzz(); setSlide(i => (i + 1) % 2); } },
+  }), []);
+  const slideProps = (i: number) => ({
+    pointerEvents: (slide === i ? 'box-none' : 'none') as 'box-none' | 'none',
+    importantForAccessibility: (slide === i ? 'auto' : 'no-hide-descendants') as 'auto' | 'no-hide-descendants',
+    accessibilityElementsHidden: slide !== i,
+    style: [StyleSheet.absoluteFill, { zIndex: slide === i ? 2 : 1, opacity: fade.interpolate({ inputRange: [0, 1], outputRange: i === 0 ? [1, 0] : [0, 1] }) }],
+  });
 
   useEffect(() => {
     const ac = new AbortController();
@@ -85,21 +118,17 @@ export function HomeScreen({ go, fav, toggleFav, onNav, guest, signIn }: ScreenP
     setError(null);
     (async () => {
       try {
-        const [featRes, upRes] = await Promise.all([
-          properties.listProperties({ featured: true, limit: 6 }, ac.signal),
-          properties.listProperties({ upcoming: true, limit: 4 }, ac.signal),
-        ]);
+        // The unfiltered list includes upcoming launches; 100 is the API's page-size cap.
+        const res = await properties.listProperties({ limit: 100, page: 1 }, ac.signal);
         if (ac.signal.aborted) return;
-        const feat = mapProperties(featRes.items);
-        const up = mapProperties(upRes.items);
-        cacheProperties([...feat, ...up]);
-        setFeatured(feat);
-        setUpcoming(up);
+        const mapped = mapProperties(res.items);
+        cacheProperties(mapped);
+        // For sale first, then upcoming (stable within each group).
+        setAll([...mapped.filter(p => p.badge !== 'Upcoming'), ...mapped.filter(p => p.badge === 'Upcoming')]);
       } catch (err) {
         if (ac.signal.aborted) return;
         setError(errorMessage(err));
-        setFeatured([]);
-        setUpcoming([]);
+        setAll([]);
       } finally {
         if (!ac.signal.aborted) setLoading(false);
       }
@@ -125,8 +154,8 @@ export function HomeScreen({ go, fav, toggleFav, onNav, guest, signIn }: ScreenP
   }, [isAuthenticated]);
 
   const searchRef = useRef<View>(null);
-  const buyRef = useRef<View>(null);
-  const sellRef = useRef<View>(null);
+  const shortcutsRef = useRef<View>(null);
+  const categoriesRef = useRef<View>(null);
   const measure = (ref: React.RefObject<View | null>, key: CoachKey) => () => {
     // Register the view so the coach-mark overlay can re-measure it when it opens, after Home's
     // entrance animations; this early measurement is only the first estimate.
@@ -134,197 +163,285 @@ export function HomeScreen({ go, fav, toggleFav, onNav, guest, signIn }: ScreenP
     setTimeout(() => measureCoachTarget(key, () => {}), 720);
   };
 
-  return (
-    <Screen
-      padBottom
-      bleed
-      onScrollY={onScrollY}
-      footer={
-        <>
-          <Animated.View pointerEvents="none" style={[styles.strip, { height: insets.top, opacity: strip, boxShadow: stripSolid ? '0 6px 16px -10px rgba(11,30,70,0.6)' : undefined }]} />
-          <BottomNav legacy active="home" onNav={onNav} />
-        </>
-      }>
-      {/* Immersive hero behind the status bar */}
-      <View style={[styles.hero, { paddingTop: insets.top + 4 }]}>
-        <Float style={styles.glowA} />
-        <Float style={styles.glowB} />
-        <View style={styles.headRow}>
-          <T display s={23} w={800} c="#FFFFFF" ls={-0.03}>BUILTGLORY</T>
-          <View style={styles.headBtns}>
-            <Press onPress={() => go('help')} style={styles.glassBtn} accessibilityLabel="Help">
-              <Icon name="help-circle" size={17} color="#ffffff" />
-            </Press>
-            <Press onPress={() => { go('notifications'); setUnread(0); }} style={styles.glassBtn} accessibilityLabel="Notifications">
-              <LiveBell live={unread > 0} />
-              {unread > 0 && (
-                <View style={styles.badge}><T s={9} w={700} c="#FFFFFF" lh={1}>{unread > 99 ? '99+' : unread}</T></View>
-              )}
-            </Press>
-          </View>
-        </View>
-        <View style={styles.copy}>
-          <T display s={26} w={800} c="#FFFFFF" lh={1.12} ls={-0.035}>Find a home{'\n'}worth building on.</T>
-          <T s={12.5} c="rgba(255,255,255,0.7)" style={styles.mt8}>Verified listings. Zero brokerage.</T>
-          {guest && (
-            <Press onPress={() => signIn()} style={styles.guestPill}>
-              <View style={styles.guestIcon}><Icon name="user" size={13} color="white" /></View>
-              <T s={12} w={700} c="#FFFFFF">Browsing as guest · <T style={styles.underline}>Sign in</T></T>
-            </Press>
-          )}
-        </View>
-        <View style={styles.searchWrap}>
-          {/* Spotlight target: the bar itself, not the padded row. */}
-          <View ref={searchRef} onLayout={measure(searchRef, 'search')} collapsable={false}>
-          <Press onPress={() => go('search')} style={styles.search}>
-            <Icon name="search" size={17} color="#1A6FFF" />
-            <T s={14} c={colors.ink500} style={styles.flex1}>Search by location or property type</T>
-            <View style={styles.go}><T s={10} w={700} c={colors.brand700}>GO</T></View>
-          </Press>
-          </View>
-        </View>
-      </View>
+  const runSearch = (text: string) => searchBuy(go, text);
+  const allHomes = () => { setBF({ ...BF_DEFAULT }); go('buyList', { type: 'all' }); };
+  // Featured: top-rated verified homes on sale now; Upcoming: launches.
+  const featured = all.filter(p => p.badge === 'For Sale' && p.verified && !p.soldOut).sort((a, b) => b.rating - a.rating || b.views - a.views);
+  const upcoming = all.filter(p => p.badge === 'Upcoming');
+  const cities = [...new Set(all.map(p => p.city).filter(Boolean))];
+  const shortcuts: [string, string, () => void][] = [
+    ['home', 'Buy', () => go('buyTypes')],
+    ['tag', 'Sell', () => go('sellType')],
+    ['sprout', 'Organic', () => go('organic', { sub: 'all' })],
+    ['globe', 'NRI Services', () => openBuyType(go, 'nri')],
+    ['heart-handshake', 'Senior Citizen', () => openBuyType(go, 'senior')],
+  ];
 
-      {/* Buy / Sell tiles overlap the hero */}
-      <View style={styles.tiles}>
-        <View style={styles.flex1} ref={buyRef} onLayout={measure(buyRef, 'buy')} collapsable={false}>
-          <Press onPress={() => go('buyTypes')} style={[styles.tile, styles.buyTile]}>
-            <View style={[StyleSheet.absoluteFill, styles.tileClip]}><Sheen /></View>
-            <Icon name="home" size={26} color="white" />
-            <View>
-              <T display s={17} w={800} ls={-0.02} c="#FFFFFF">Buy</T>
-              <T s={11} c="rgba(255,255,255,0.8)">Browse properties</T>
-            </View>
-          </Press>
+  const gridSection = (title: string, sub: string, items: Property[], target: () => void) => (
+    <View style={styles.section} key={title}>
+      <View style={styles.sectionHead}>
+        <View style={styles.flex1}>
+          <T display s={20} w={800} ls={-0.02}>{title}</T>
+          <T s={13} c={colors.ink700} style={styles.mt2}>{sub}</T>
         </View>
-        <View style={styles.flex1} ref={sellRef} onLayout={measure(sellRef, 'sell')} collapsable={false}>
-          <Press onPress={() => go('sellType')} style={[styles.tile, styles.sellTile]}>
-            <Icon name="tag" size={26} color="#1A6FFF" />
-            <View>
-              <T display s={17} w={800} ls={-0.02} c={colors.brand700}>Sell</T>
-              <T s={11} c={colors.ink500}>List your property</T>
-            </View>
-          </Press>
-        </View>
+        <Press onPress={() => { buzz(); target(); }} style={styles.seeAll} accessibilityLabel={`See all ${title}`}>
+          <T s={13} w={700} c={colors.brand700}>See all</T>
+          <Icon name="arrow-right" size={14} color={colors.brand700} />
+        </Press>
       </View>
-
-      {/* Trust strip */}
-      <View style={styles.trust}>
-        {([[12800, '+', 'Verified listings'], [0, '%', 'Brokerage'], [24, '×7', 'Support']] as [number, string, string][]).map(([n, sfx, l]) => (
-          <View key={l} style={styles.trustTile}>
-            <CountUp to={n} suffix={sfx} dur={1300} display s={16} w={800} c={colors.brand700} lh={1} ls={-0.03} align="center" />
-            <T s={10.5} c={colors.ink500} align="center" style={styles.mt4}>{l}</T>
-          </View>
-        ))}
-      </View>
-
-      {error ? (
+      {loading ? (
+        <View style={styles.empty}><ActivityIndicator color={colors.brand600} /></View>
+      ) : error ? (
         <View style={styles.empty}>
           <EmptyGlyph name="wifi-off" />
           <T s={13} c={colors.ink500} align="center" style={styles.mt8}>{error}</T>
         </View>
-      ) : null}
-
-      {/* Featured */}
-      <SectionHead title="Featured Properties" sub="Hand-picked, ready to move in" onAll={() => go('featured')} />
-      {loading ? (
-        <View style={styles.empty}><ActivityIndicator color={colors.brand600} /></View>
-      ) : featured.length === 0 ? (
-        <View style={styles.empty}><EmptyGlyph name="building-2" /><T s={13} c={colors.ink400} align="center" style={styles.mt8}>No properties available right now</T></View>
+      ) : items.length === 0 ? (
+        <View style={styles.empty}><EmptyGlyph name="building-2" /><T s={13} c={colors.ink500} align="center" style={styles.mt8}>Nothing here right now</T></View>
       ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.mt12} contentContainerStyle={styles.rail}>
-          {featured.slice(0, 6).map(p => (
-            <View key={p.id} style={styles.w240}>
-              <PropertyCard p={p} fav={fav.has(p.id)} onFav={() => toggleFav(p.id)} onPress={() => go('propertyDetail', { p })} />
-            </View>
+        <Grid cols={2} gap={10} style={styles.grid}>
+          {items.slice(0, 6).map(p => (
+            <PropertyCard key={p.id} p={p} variant="grid" fav={fav.has(p.id)} onFav={() => toggleFav(p.id)} onPress={() => go('propertyDetail', { p })} />
           ))}
-        </ScrollView>
+        </Grid>
       )}
+    </View>
+  );
 
-      {/* Upcoming */}
-      <SectionHead title="Upcoming Properties" sub="Book early access" onAll={() => go('upcoming')} />
-      {loading ? (
-        <View style={styles.empty}><ActivityIndicator color={colors.brand600} /></View>
-      ) : upcoming.length === 0 ? (
-        <View style={styles.empty}><EmptyGlyph name="clock" /><T s={13} c={colors.ink400} align="center" style={styles.mt8}>No upcoming properties right now</T></View>
-      ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.mt12} contentContainerStyle={styles.rail}>
-          {upcoming.slice(0, 4).map(p => (
-            <View key={p.id} style={[styles.w240, styles.upCard]}>
-              <Pressable onPress={() => go('propertyDetail', { p })}>
-                <PhotoPlaceholder tag={p.id} height={130}>
-                  <View style={styles.tl8}><Badge color="amber">Upcoming</Badge></View>
-                  <View style={styles.tr8}><Heart active={fav.has(p.id)} onPress={() => toggleFav(p.id)} /></View>
-                </PhotoPlaceholder>
-              </Pressable>
-              <View style={styles.p12}>
-                <T s={13} w={600} truncate>{p.title}</T>
-                <T s={12} c={colors.ink500} style={styles.mt2}>{p.location}, {p.city}</T>
-                <T s={14} w={700} c={colors.brand600} style={styles.mt4}>{formatINR(p.price)}</T>
-                <View style={styles.soon}>
-                  <Icon name="clock" size={10} color="white" />
-                  <T s={10} w={600} c="#FFFFFF">Launching soon</T>
+  return (
+    <Screen
+      padBottom
+      bleed
+      background={colors.white}
+      onScrollY={y => scrollY.setValue(y)}
+      footer={<><HomeStatusStrip scrollY={scrollY} from={heroH - 110} /><BottomNav legacy active="home" onNav={onNav} /></>}>
+      {/* Hero: 2-slide banner, same height — 1) Buy & Sell  2) Organic */}
+      <View
+        style={[styles.hero, { height: heroH }]}
+        accessibilityLabel="Highlights"
+        onTouchStart={() => setTouching(true)}
+        onTouchEnd={() => setTouching(false)}
+        onTouchCancel={() => setTouching(false)}
+        {...swipe.panHandlers}>
+        {/* slide 1: buy & sell (the design loops a muted video here; the app shows its poster frame) */}
+        <Animated.View {...slideProps(0)}>
+          <Image source={HERO_POSTER} resizeMode="cover" style={[StyleSheet.absoluteFill, styles.heroImg]} accessibilityIgnoresInvertColors />
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.heroShade]} />
+          <View pointerEvents="box-none" style={[styles.slideBody, styles.center, { top: insets.top + 48 }]}>
+            <T display s={30} w={800} c="#FFFFFF" lh={1.08} ls={-0.035} style={styles.textShadowLg}>Verified homes.{'\n'}Zero brokerage.</T>
+            {/* Spotlight target for the coach marks */}
+            <View ref={searchRef} onLayout={measure(searchRef, 'search')} collapsable={false} style={styles.search}>
+              <TextInput
+                value={q}
+                onChangeText={setQ}
+                placeholder="Enter a locality or project"
+                placeholderTextColor={colors.ink500}
+                returnKeyType="search"
+                onSubmitEditing={() => runSearch(q.trim())}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                accessibilityLabel="Search homes"
+                style={styles.searchInput}
+              />
+              <Press onPress={() => runSearch(q.trim())} accessibilityLabel="Search" style={styles.searchBtn}>
+                <Icon name="search" size={21} color={colors.ink900} />
+              </Press>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.chips}>
+              {HOME_LOCALITIES.map(l => (
+                <Press key={l} onPress={() => runSearch(l)} style={styles.locChip}><T s={12.5} w={600} c="#FFFFFF">{l}</T></Press>
+              ))}
+            </ScrollView>
+          </View>
+        </Animated.View>
+
+        {/* slide 2: organic */}
+        <Animated.View {...slideProps(1)}>
+          <ZoomPhoto animate={slide === 1 && !reduce} />
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.organicShade]} />
+          <View pointerEvents="box-none" style={[styles.slideBody, styles.end, { top: insets.top + 48 }]}>
+            <View style={styles.ogPill}>
+              <Icon name="sprout" size={14} color="#BBF7D0" />
+              <T s={12} w={700} c="#FFFFFF">Builtglory Organic</T>
+            </View>
+            <T display s={28} w={800} c="#FFFFFF" lh={1.06} ls={-0.03} style={[styles.mt10, styles.textShadowOg]} accessibilityRole="header">Organic Home.{'\n'}Physical and Mind Wellness.</T>
+            <T s={13.5} lh={1.375} c="rgba(255,255,255,0.95)" style={[styles.mt8, styles.textShadowSm]}>Earth-built homes with clean air, pure water and calm, green spaces, monitored for your family's health.</T>
+            <View style={styles.ogFeatures} accessibilityLabel="Organic home features">
+              {ORGANIC_FEATURES.map(([ic, t]) => (
+                <View key={t} style={styles.ogFeature}>
+                  <Icon name={ic} size={14} color="#BBF7D0" />
+                  <T s={12.5} w={600} c="#FFFFFF">{t}</T>
                 </View>
+              ))}
+            </View>
+            <View style={styles.ogBtns}>
+              <Press onPress={() => { buzz(); go('organic', { sub: 'all' }); }} style={styles.ogPrimary}>
+                <T s={15} w={700} c={OG.deep}>Explore organic homes</T>
+                <Icon name="arrow-right" size={17} color={OG.deep} />
+              </Press>
+              <Press onPress={() => { buzz(); go('callUs'); }} style={styles.ogSecondary}>
+                <T s={15} w={700} c="#FFFFFF">Talk to an expert</T>
+              </Press>
+            </View>
+          </View>
+        </Animated.View>
+
+        {/* brand + account row, shared by both slides */}
+        <View pointerEvents="box-none" style={[styles.brandRow, { paddingTop: insets.top + 4 }]}>
+          <View style={styles.headRow}>
+            <T display s={21} w={800} c="#FFFFFF" ls={-0.03} style={styles.textShadow}>BUILTGLORY</T>
+            {guest ? (
+              <View style={styles.headBtns}>
+                <Press onPress={() => signIn(null, 'signin')} style={styles.signIn}><T s={13} w={700} c="#FFFFFF">Sign in</T></Press>
+                <Press onPress={() => signIn(null, 'signup')} style={styles.join}><T s={13} w={700} c={colors.brand700}>Join</T></Press>
+              </View>
+            ) : (
+              <View style={styles.headBtns}>
+                <Press onPress={() => go('help')} style={styles.roundBtn} accessibilityLabel="Help">
+                  <Icon name="help-circle" size={17} color="#ffffff" />
+                </Press>
+                <Press onPress={() => { go('notifications'); setUnread(0); }} style={styles.roundBtn} accessibilityLabel={`Notifications${unread ? `, ${unread} unread` : ''}`}>
+                  <LiveBell live={unread > 0} />
+                  {unread > 0 && (
+                    <View style={styles.badge}><T s={9} w={700} c="#FFFFFF" lh={1}>{unread > 99 ? '99+' : unread}</T></View>
+                  )}
+                </Press>
+              </View>
+            )}
+          </View>
+        </View>
+
+        {/* slide dots (44pt targets); active = wide white pill */}
+        <View pointerEvents="box-none" style={styles.dots}>
+          {SLIDES.map((l, i) => (
+            <Press
+              key={l}
+              scaleTo={1}
+              onPress={() => { buzz(); setSlide(i); }}
+              accessibilityLabel={`Show slide ${i + 1} of 2: ${l}`}
+              accessibilityState={{ selected: slide === i }}
+              style={styles.dotBtn}>
+              <Animated.View style={[styles.dot, {
+                width: dots.interpolate({ inputRange: [0, 1], outputRange: i === 0 ? [28, 8] : [8, 28] }),
+                backgroundColor: dots.interpolate({ inputRange: [0, 1], outputRange: i === 0 ? ['rgba(255,255,255,1)', 'rgba(255,255,255,0.55)'] : ['rgba(255,255,255,0.55)', 'rgba(255,255,255,1)'] }),
+              }]} />
+            </Press>
+          ))}
+        </View>
+        <T style={styles.srOnly} accessibilityLiveRegion={autoPlay ? 'none' : 'polite'}>{`Slide ${slide + 1} of 2: ${SLIDES[slide]}`}</T>
+      </View>
+
+      {/* Entry points: Buy, Sell, Organic, NRI Services, Senior Citizen */}
+      <View style={styles.shortcuts}>
+        {/* Spotlight target for the coach marks: the row, inset like the rest of the page */}
+        <View ref={shortcutsRef} onLayout={measure(shortcutsRef, 'buy')} collapsable={false} pointerEvents="none" style={styles.rowTarget} />
+        {shortcuts.map(([ic, l, fn]) => (
+          <Press key={l} onPress={() => { buzz(); fn(); }} style={styles.shortcut}>
+            <View style={styles.shortcutIcon}><Icon name={ic} size={19} color="#1259D4" /></View>
+            <T s={11} w={700} lh={1.25} align="center">{l}</T>
+          </Press>
+        ))}
+      </View>
+
+      {/* Browse by category: swipeable carousel of photo tiles */}
+      <View style={styles.sectionCat}>
+        {/* Spotlight target for the coach marks: the section, inset like the rest of the page */}
+        <View ref={categoriesRef} onLayout={measure(categoriesRef, 'sell')} collapsable={false} pointerEvents="none" style={styles.catTarget} />
+        <View style={styles.px16}>
+          <T display s={20} w={800} ls={-0.02}>Browse by category</T>
+          <T s={13} c={colors.ink700} style={styles.mt2}>Every way to buy with Builtglory</T>
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={160} decelerationRate="fast" contentContainerStyle={styles.cats}>
+          {PROPERTY_TYPES.map(t => <CatTile key={t.id} t={t} style={styles.catTile} onPress={() => openBuyType(go, t.id)} />)}
+        </ScrollView>
+      </View>
+
+      {/* Property sections: 2-column grids, 6 each, with See all */}
+      {gridSection('Featured properties', `${featured.length} verified homes, top rated`, featured, () => go('featured'))}
+      {gridSection('Upcoming launches', `${upcoming.length} launching soon`, upcoming, () => go('upcoming'))}
+      {gridSection(cities.length === 1 ? `All properties in ${cities[0]}` : 'All properties', `${all.length} homes and plots · for sale first`, all, allHomes)}
+
+      {/* Buy / Sell / NRI: three compact photo tiles in one row */}
+      <View style={styles.trio}>
+        {([
+          ['in-living', 'Buy a home', 'Browse homes', allHomes],
+          ['p5', 'Sell a home', 'See options', () => go('sellType')],
+          ['nri', 'NRI Services', 'Browse as NRI', () => openBuyType(go, 'nri')],
+        ] as [string, string, string, () => void][]).map(([img, t, cta, fn]) => (
+          <Press key={t} onPress={() => { buzz(); fn(); }} style={styles.trioTile}>
+            <Image source={photoFor(img)} resizeMode="cover" style={styles.trioImg} />
+            <View style={styles.trioBody}>
+              <T s={13} w={800} lh={1.25}>{t}</T>
+              <View style={styles.trioCta}>
+                <T s={11.5} w={700} c={colors.brand700}>{cta}</T>
+                <Icon name="arrow-right" size={12} color={colors.brand700} />
               </View>
             </View>
-          ))}
-        </ScrollView>
-      )}
-
-      {/* Help card */}
-      <View style={styles.helpWrap}>
-        <Pressable onPress={() => go('help')} style={styles.help} accessibilityRole="button">
-          <View style={styles.helpIcon}><Icon name="headphones" size={18} color="white" /></View>
-          <View style={styles.flex1}>
-            <T s={14} w={600} c={colors.brand700}>Need help finding a home?</T>
-            <T s={11} c={colors.brand600}>Chat with our property advisor</T>
-          </View>
-          <Icon name="arrow-right" size={16} color="#1A6FFF" />
-        </Pressable>
+          </Press>
+        ))}
       </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  flex1: { flex: 1 },
+  flex1: { flex: 1, minWidth: 0 },
+  px16: { paddingHorizontal: 16 },
   mt2: { marginTop: 2 },
-  mt4: { marginTop: 4 },
   mt8: { marginTop: 8 },
-  mt12: { marginTop: 12 },
-  p12: { padding: 12 },
-  underline: { textDecorationLine: 'underline' },
-  strip: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30, experimental_backgroundImage: gradients.meshBrand },
-  hero: { paddingBottom: 56, borderBottomLeftRadius: 30, borderBottomRightRadius: 30, overflow: 'hidden', experimental_backgroundImage: gradients.meshBrand },
-  glowA: { position: 'absolute', top: -64 - 70, right: -56 - 70, width: 224 + 140, height: 224 + 140, experimental_backgroundImage: soft('255,255,255', 0.1) },
-  glowB: { position: 'absolute', bottom: -80 - 70, left: -64 - 70, width: 208 + 140, height: 208 + 140, experimental_backgroundImage: soft('74,140,255', 0.25) },
-  headRow: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  headBtns: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  glassBtn: { width: 36, height: 36, borderRadius: 9999, backgroundColor: 'rgba(255,255,255,0.15)', boxShadow: ring('rgba(255,255,255,0.2)'), alignItems: 'center', justifyContent: 'center' },
-  badge: { position: 'absolute', top: -2, right: -2, minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9999, backgroundColor: colors.rose500, alignItems: 'center', justifyContent: 'center', boxShadow: ring('#1B4AA8', 2) },
-  copy: { paddingHorizontal: 16, marginTop: 4 },
-  guestPill: { marginTop: 12, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 6, paddingRight: 12, paddingVertical: 6, borderRadius: 9999, backgroundColor: 'rgba(255,255,255,0.15)', boxShadow: ring('rgba(255,255,255,0.25)') },
-  guestIcon: { width: 24, height: 24, borderRadius: 9999, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
-  searchWrap: { paddingHorizontal: 16, marginTop: 20 },
-  search: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 14, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.72)', boxShadow: elev.e2 },
-  go: { backgroundColor: colors.brand50, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 9999 },
-  tiles: { paddingHorizontal: 16, marginTop: -32, zIndex: 10, flexDirection: 'row', gap: 12 },
-  tile: { height: 104, borderRadius: 16, padding: 16, justifyContent: 'space-between' },
-  tileClip: { borderRadius: 16, overflow: 'hidden' },
-  buyTile: { experimental_backgroundImage: 'linear-gradient(135deg, #3B86FF, #1259D4)', boxShadow: elev.e3 },
-  sellTile: { backgroundColor: colors.white, boxShadow: elev.e2 },
-  trust: { paddingHorizontal: 16, marginTop: 12, flexDirection: 'row', gap: 8 },
-  trustTile: { flex: 1, padding: 10, borderRadius: 14, experimental_backgroundImage: 'linear-gradient(180deg, #F8FAFC, #FFFFFF)', boxShadow: ring('rgba(226,232,240,0.7)') },
-  sectionHead: { paddingHorizontal: 16, marginTop: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  seeAll: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  mt10: { marginTop: 10 },
+  textShadow: { textShadowColor: 'rgba(0,0,0,0.4)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 },
+  textShadowLg: { textShadowColor: 'rgba(0,0,0,0.35)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 14 },
+  textShadowOg: { textShadowColor: 'rgba(0,0,0,0.25)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 12 },
+  textShadowSm: { textShadowColor: 'rgba(0,0,0,0.25)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 },
+  strip: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30, experimental_backgroundImage: gradients.meshBrand, boxShadow: '0 6px 16px -10px rgba(11,30,70,0.6)' },
+  hero: { overflow: 'hidden', backgroundColor: colors.ink900 },
+  heroImg: { width: '100%', height: '100%' },
+  heroShade: { experimental_backgroundImage: 'linear-gradient(180deg, rgba(0,0,0,0.35), rgba(0,0,0,0.5))' },
+  organicShade: { experimental_backgroundImage: 'linear-gradient(180deg, rgba(20,83,45,0.92) 0%, rgba(20,83,45,0.82) 38%, rgba(20,83,45,0.5) 72%, rgba(20,83,45,0) 100%)' },
+  slideBody: { position: 'absolute', left: 0, right: 0, bottom: 44, paddingHorizontal: 16 },
+  center: { justifyContent: 'center' },
+  end: { justifyContent: 'flex-end' },
+  ogPill: { alignSelf: 'flex-start', height: 28, paddingHorizontal: 12, borderRadius: 9999, backgroundColor: 'rgba(255,255,255,0.15)', flexDirection: 'row', alignItems: 'center', gap: 6 },
+  ogFeatures: { marginTop: 12, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  ogFeature: { height: 32, paddingHorizontal: 12, borderRadius: 9999, backgroundColor: 'rgba(255,255,255,0.15)', flexDirection: 'row', alignItems: 'center', gap: 6 },
+  ogBtns: { marginTop: 16, gap: 10 },
+  ogPrimary: { height: 48, borderRadius: 8, backgroundColor: colors.white, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  ogSecondary: { height: 48, borderRadius: 8, borderWidth: 2, borderColor: 'rgba(255,255,255,0.9)', backgroundColor: 'rgba(20,83,45,0.35)', alignItems: 'center', justifyContent: 'center' },
+  brandRow: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10, paddingHorizontal: 16 },
+  dots: { position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 10, flexDirection: 'row', justifyContent: 'center' },
+  dotBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  dot: { height: 8, borderRadius: 9999 },
+  srOnly: { position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' },
+  headRow: { height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  headBtns: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  signIn: { height: 36, paddingHorizontal: 14, borderRadius: 8, borderWidth: 1, borderColor: colors.white, backgroundColor: 'rgba(0,0,0,0.2)', justifyContent: 'center' },
+  join: { height: 36, paddingHorizontal: 14, borderRadius: 8, backgroundColor: colors.white, justifyContent: 'center' },
+  roundBtn: { width: 36, height: 36, borderRadius: 9999, backgroundColor: 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' },
+  badge: { position: 'absolute', top: -2, right: -2, minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9999, backgroundColor: colors.rose600, alignItems: 'center', justifyContent: 'center' },
+  search: { marginTop: 16, height: 54, backgroundColor: colors.white, borderRadius: 8, boxShadow: '0 8px 28px rgba(0,0,0,0.28)', flexDirection: 'row', alignItems: 'center', paddingLeft: 16, paddingRight: 6 },
+  searchInput: { flex: 1, minWidth: 0, paddingVertical: 0, fontFamily: 'Inter-Regular', fontSize: 15, color: colors.ink900 },
+  searchBtn: { width: 44, height: 44, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  // flexGrow 0: a ScrollView grows to fill free space by default, which would top-align the slide content
+  bleed: { marginHorizontal: -16, marginTop: 12, flexGrow: 0 },
+  chips: { gap: 8, paddingHorizontal: 16 },
+  locChip: { height: 32, paddingHorizontal: 14, borderRadius: 9999, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center' },
+  shortcuts: { paddingHorizontal: 16, marginTop: 16, flexDirection: 'row', gap: 6 },
+  shortcut: { flex: 1, minWidth: 0, height: 84, borderRadius: 8, borderWidth: 1, borderColor: colors.ink200, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 2 },
+  shortcutIcon: { width: 40, height: 40, borderRadius: 9999, backgroundColor: colors.brand50, alignItems: 'center', justifyContent: 'center' },
+  sectionCat: { marginTop: 28 },
+  rowTarget: { position: 'absolute', top: 0, bottom: 0, left: 16, right: 16 },
+  catTarget: { position: 'absolute', top: -4, bottom: 0, left: 16, right: 16 },
+  cats: { gap: 10, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
+  catTile: { width: 150 },
+  section: { marginTop: 32 },
+  sectionHead: { paddingHorizontal: 16, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 },
+  seeAll: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingBottom: 2 },
+  grid: { marginTop: 12, paddingHorizontal: 16 },
   empty: { paddingHorizontal: 16, paddingVertical: 32, alignItems: 'center' },
-  rail: { paddingLeft: 16, gap: 12, paddingBottom: 4 },
-  w240: { width: 240 },
-  upCard: { backgroundColor: colors.white, borderRadius: 14, borderWidth: 1, borderColor: colors.ink200, overflow: 'hidden' },
-  tl8: { position: 'absolute', top: 8, left: 8 },
-  tr8: { position: 'absolute', top: 8, right: 8 },
-  soon: { marginTop: 8, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.ink900, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 4 },
-  helpWrap: { paddingHorizontal: 16, marginTop: 24 },
-  help: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: colors.brand200, backgroundColor: colors.brand50 },
-  helpIcon: { width: 40, height: 40, borderRadius: 9999, backgroundColor: colors.brand600, alignItems: 'center', justifyContent: 'center' },
+  trio: { paddingHorizontal: 16, marginTop: 32, flexDirection: 'row', gap: 8 },
+  trioTile: { flex: 1, backgroundColor: colors.white, borderRadius: 8, overflow: 'hidden', boxShadow: '0 2px 10px rgba(0,0,0,0.12)' },
+  trioImg: { width: '100%', height: 84, backgroundColor: colors.ink200 },
+  trioBody: { paddingHorizontal: 10, paddingTop: 8, paddingBottom: 10 },
+  trioCta: { marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 2 },
 });

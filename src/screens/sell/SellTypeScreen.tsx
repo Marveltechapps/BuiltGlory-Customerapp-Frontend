@@ -47,10 +47,9 @@ export function SellTypeScreen() {
         <T style={styles.lead}>Select property type to get started</T>
       </View>
       <PropertyTypeGrid
-        accentColor="#059669"
-        onSelect={t => {
-          sell.start(t.id);
-          nav.go('sellIntent', { type: t.id });
+        onSelect={id => {
+          sell.start(id);
+          nav.go('sellIntent', { type: id });
         }}
       />
       <View style={styles.section}>
@@ -98,7 +97,7 @@ export function SellTypeScreen() {
                     <View key={p._id} style={styles.soldCard}>
                       <PhotoPlaceholder
                         tag={p._id}
-                        src={p.media?.coverPhoto || p.media?.photos?.[0]}
+                        src={p.media?.find(item => item.url)?.url}
                         height={72}
                       />
                       <View style={styles.soldBody}>

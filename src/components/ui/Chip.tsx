@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { colors, gradients } from '../../theme';
+import { useTheme } from '../../theme/ThemeContext';
 import { Icon } from '../icons/Icon';
 import { Press } from './Press';
 import { T } from './T';
@@ -14,9 +15,10 @@ export interface ChipProps {
 
 /** Filter chip: white outline, or brand gradient when active. */
 export function Chip({ active, children, onPress, icon }: ChipProps) {
-  const c = active ? colors.white : colors.ink700;
+  const theme = useTheme();
+  const c = active ? colors.white : theme.text;
   return (
-    <Press onPress={onPress} style={[styles.chip, active ? styles.on : styles.off]} accessibilityState={{ selected: !!active }}>
+    <Press onPress={onPress} style={[styles.chip, active ? styles.on : styles.off, !active && { backgroundColor: theme.surface, borderColor: theme.border }]} accessibilityState={{ selected: !!active }}>
       {icon ? <Icon name={icon} size={12} color={c} /> : null}
       <T s={12} w={600} c={c} numberOfLines={1}>{children}</T>
     </Press>
