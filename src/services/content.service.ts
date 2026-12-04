@@ -1,5 +1,6 @@
 import { apiRequest } from '../api';
 import type { ApiMeta, QueryParams } from '../api/types';
+import { localContentBySlug, queryLocalContent, USE_LOCAL_SAMPLE } from '../config/localPreview';
 import type { ContentItem } from '../types/content';
 
 export type ContentSection =
@@ -30,6 +31,10 @@ export async function listContent(
   query: QueryParams & { section?: ContentSection } = {},
   signal?: AbortSignal,
 ): Promise<{ items: ContentItemApi[]; meta?: ApiMeta }> {
+  if (USE_LOCAL_SAMPLE) {
+    const page = queryLocalContent(query, signal);
+    return { items: page.items as ContentItemApi[], meta: page.meta };
+  }
   const { data, meta } = await apiRequest<ContentItemApi[]>('/content', {
     query,
     signal,
@@ -74,6 +79,7 @@ export async function getContentBySlug(
   slug: string,
   signal?: AbortSignal,
 ): Promise<ContentItemApi> {
+  if (USE_LOCAL_SAMPLE) return localContentBySlug(slug, signal) as ContentItemApi;
   const { data } = await apiRequest<ContentItemApi>(`/content/${slug}`, {
     signal,
   });

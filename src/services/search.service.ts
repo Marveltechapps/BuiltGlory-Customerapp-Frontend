@@ -1,10 +1,15 @@
 import { apiRequest } from '../api';
 import type { QueryParams } from '../api/types';
+import { LOCAL_TRENDING, throwIfAborted, USE_LOCAL_SAMPLE } from '../config/localPreview';
 
 export async function getTrendingSearches(
   limit = 8,
   signal?: AbortSignal,
 ): Promise<string[]> {
+  if (USE_LOCAL_SAMPLE) {
+    throwIfAborted(signal);
+    return LOCAL_TRENDING.slice(0, limit);
+  }
   const { data } = await apiRequest<string[]>('/search/trending', {
     query: { limit },
     signal,
