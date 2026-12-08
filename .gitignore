@@ -28,6 +28,11 @@ build/
 .idea
 .gradle
 local.properties
+keystore.properties
+android/key.properties
+android/app/*.jks
+android/app/*.keystore
+!android/app/debug.keystore
 *.iml
 *.hprof
 .cxx/
