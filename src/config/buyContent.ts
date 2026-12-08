@@ -56,7 +56,8 @@ export const BYTES: Record<string, Bytes> = {
 
 /**
  * Organic screen (OR-01) tabs: [key, label, photo, property types shown (null = all)].
- * The API's generic `residential` type joins the Residential tab.
+ * The API's generic `residential` type joins the Residential tab. `senior` is not a property type:
+ * it matches senior-friendly homes (see inOrganicTab).
  */
 export const ORGANIC_SUBS: [string, string, string, string[] | null][] = [
   ['all', 'All', 'p11', null],
@@ -67,6 +68,8 @@ export const ORGANIC_SUBS: [string, string, string, string[] | null][] = [
   ['apartment', 'Apartment', 'p1', ['apartment', 'interior']],
   ['villa', 'Villa', 'p2', ['villa', 'fractional']],
   ['homes', 'Homes', 'p11', ['organic', '3d-print', 'ceo-mansion', 'holiday']],
+  ['3d', '3D Homes', 'p10', ['3d-print']],
+  ['senior', 'Senior Citizen', 'senior', ['senior']],
 ];
 
 const BYTES_FOR: Record<string, string> = {

@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { gradients } from '../theme';
-import { photoFor } from '../utils/photos';
+import { isPhotoUrl, photoFor } from '../utils/photos';
 
 const PALETTES: [string, string][] = [
   ['#60A5FA', '#3B82F6'],
@@ -21,11 +21,13 @@ const fade = (hex: string) => {
 };
 
 export interface PhotoPlaceholderProps {
+  /** Seeds the gradient and the sample photo. A photo URL here is shown as the photo. */
   tag?: string;
   gradient?: [string, string];
   height?: DimensionValue;
   style?: StyleProp<ViewStyle>;
   children?: React.ReactNode;
+  /** The listing's own photo; without it the tag picks a sample photo. */
   src?: string;
   noPhoto?: boolean;
   /** Requested width (bundled sample photos come in one size; kept for call sites). */
@@ -41,19 +43,23 @@ export interface PhotoPlaceholderProps {
 export function PhotoPlaceholder({ tag = '', gradient, height, style, children, src, noPhoto, noShade }: PhotoPlaceholderProps) {
   const seed = tag.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
   const [c1, c2] = gradient ?? PALETTES[seed % PALETTES.length];
-  const photo = noPhoto ? null : src ? { uri: src } : photoFor(tag);
-  const [failed, setFailed] = useState(false);
+  const uri = src || (isPhotoUrl(tag) ? tag : undefined);
+  const photo = noPhoto ? null : uri ? { uri } : photoFor(tag);
+  const photoKey = uri || tag;
+  // Remember which photo failed, so a new photo in the same slot gets its own try.
+  const [failed, setFailed] = useState<string | null>(null);
   const loaded = useRef(new Animated.Value(0)).current;
-  const showPhoto = !!photo && !failed;
+  const showPhoto = !!photo && failed !== photoKey;
   const bg = `radial-gradient(120% 90% at 12% 0%, ${c1} 0%, ${fade(c1)} 58%), radial-gradient(110% 95% at 100% 15%, ${c2} 0%, ${fade(c2)} 55%), linear-gradient(145deg, ${c1}, ${c2})`;
   return (
     <View style={[styles.root, { height, experimental_backgroundImage: bg }, style]}>
       {showPhoto ? (
         <Animated.Image
+          key={photoKey}
           source={photo}
           resizeMode="cover"
           onLoad={() => Animated.timing(loaded, { toValue: 1, duration: 500, easing: Easing.bezier(0.22, 0.8, 0.3, 1), useNativeDriver: true }).start()}
-          onError={() => setFailed(true)}
+          onError={() => setFailed(photoKey)}
           style={[StyleSheet.absoluteFill, styles.img, { opacity: loaded, transform: [{ scale: loaded.interpolate({ inputRange: [0, 1], outputRange: [1.04, 1] }) }] }]}
         />
       ) : (

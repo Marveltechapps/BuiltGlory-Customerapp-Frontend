@@ -12,6 +12,7 @@ import { WordReveal } from '../../components/ui/Motion';
 import { Press } from '../../components/ui/Press';
 import { T } from '../../components/ui/T';
 import { useAuth } from '../../context/AuthContext';
+import { useJ } from '../../context/journeyStore';
 import type { ScreenName, ScreenProps } from '../../navigation/types';
 import * as documents from '../../services/documents.service';
 import * as meService from '../../services/me.service';
@@ -33,7 +34,9 @@ const MENU: { icon: string; label: string; sub: string; target: ScreenName }[] =
 ];
 
 /** P-01 Profile */
-export function ProfileScreen({ go, onNav, onGuest }: ScreenProps) {
+export function ProfileScreen({ go, onNav, onGuest, fav }: ScreenProps) {
+  // Same sources as the Saved and My Enquiries screens, so the counts always agree with them.
+  const { buys } = useJ();
   const { user, logout, refreshProfile } = useAuth();
   const [unread, setUnread] = useState(0);
   const [sold, setSold] = useState(0);
@@ -132,7 +135,7 @@ export function ProfileScreen({ go, onNav, onGuest }: ScreenProps) {
           </Press>
         </View>
         <Grid cols={3} gap={8} style={styles.mt16}>
-          {([[0, 'Saved', 'favorites'], [0, 'Enquiries', 'myEnquiries'], [sold, 'Sold', 'myListings']] as [number, string, ScreenName][]).map(([n, l, t]) => (
+          {([[fav.size, 'Saved', 'favorites'], [buys.length, 'Enquiries', 'myEnquiries'], [sold, 'Sold', 'myListings']] as [number, string, ScreenName][]).map(([n, l, t]) => (
             <Press key={l} onPress={() => go(t)} style={styles.stat}>
               <CountUp to={n} dur={900} display s={19} w={800} ls={-0.03} align="center" />
               <T s={10} c={colors.ink500} align="center" style={styles.mt2}>{l}</T>

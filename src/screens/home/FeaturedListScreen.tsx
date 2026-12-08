@@ -133,7 +133,7 @@ export function FeaturedListScreen({ go, back, fav, toggleFav }: ScreenProps) {
             <Grid cols={2} gap={12}>
               {sorted.map(p => (
                 <Pressable key={p.id} onPress={() => go('propertyDetail', { p })} style={styles.gridCard}>
-                  <PhotoPlaceholder tag={p.id} height={110}>
+                  <PhotoPlaceholder tag={p.id} src={p.images?.[0]} height={110}>
                     <View style={styles.tl8}><Badge color="brand">{p.type}</Badge></View>
                     <View style={styles.tr8}><Heart active={fav.has(p.id)} onPress={() => toggleFav(p.id)} /></View>
                   </PhotoPlaceholder>

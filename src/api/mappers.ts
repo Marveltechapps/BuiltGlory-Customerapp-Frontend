@@ -117,6 +117,12 @@ function mapOffer(o: PropertyApi['offer'], price: number): Property['offer'] {
   return { label, price: offerPrice, perk: o.perk || undefined, note: o.note || undefined, until: o.until || undefined };
 }
 
+/** Average rating to one decimal; 0 means nobody has rated the listing yet. */
+function mapRating(r: PropertyApi['rating']): number {
+  const avg = Number(typeof r === 'object' ? r?.average : r);
+  return avg > 0 ? Math.round(avg * 10) / 10 : 0;
+}
+
 export function mapProperty(api: PropertyApi): Property {
   const specs = api.specs || {};
   const address = api.address || {};
@@ -124,12 +130,9 @@ export function mapProperty(api: PropertyApi): Property {
   const metrics = api.metrics || {};
   const area = Number(specs.builtUpArea || specs.plotArea || specs.carpetArea || 0) || 0;
   const price = Number(api.price) || 0;
-  const photos =
-    (media.photos && media.photos.length > 0
-      ? media.photos
-      : media.coverPhoto
-        ? [media.coverPhoto]
-        : []) || [];
+  // Same order as the web app: the cover leads when it is not already one of the photos.
+  const ownPhotos = (media.photos || []).filter(Boolean);
+  const photos = media.coverPhoto && !ownPhotos.includes(media.coverPhoto) ? [media.coverPhoto, ...ownPhotos] : ownPhotos;
 
   const verified =
     Boolean(api.isVerified ?? api.verified) || api.status === 'available';
@@ -154,7 +157,7 @@ export function mapProperty(api: PropertyApi): Property {
     views: metrics.views || 0,
     enquiries: metrics.enquiries || 0,
     posted: relativeFrom(api.createdAt),
-    rating: typeof api.rating === 'number' ? api.rating : 0,
+    rating: mapRating(api.rating),
     sqftPrice: area > 0 ? Math.round(price / area) : 0,
     builder: api.builder || '',
     desc: api.description || '',
@@ -169,6 +172,7 @@ export function mapProperty(api: PropertyApi): Property {
     totalFloors: typeof specs.totalFloors === 'number' ? specs.totalFloors : undefined,
     highlights: api.highlights?.length ? api.highlights : undefined,
     offer: mapOffer(api.offer, price),
+    nearbyPlaces: api.nearbyPlaces?.length ? api.nearbyPlaces : undefined,
   };
 }
 

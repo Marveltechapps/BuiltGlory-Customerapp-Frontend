@@ -340,6 +340,10 @@ export const seniorAccessNote = (p: Pick<Property, 'amenities' | 'floor'>): stri
     GROUND_RE.test(String(p.floor || '').trim()) && 'Ground floor',
   ].filter(Boolean).join(' · ');
 
+/** Whether a listing belongs to an Organic (OR-01) tab: by type, or senior-friendly for the Senior Citizen tab. */
+export const inOrganicTab = (types: string[] | null) => (p: Pick<Property, 'type' | 'amenities' | 'floor'>): boolean =>
+  !types || types.includes(p.type) || (types.includes('senior') && isSeniorFriendly(p));
+
 let BF: BuyFilters = { ...BF_DEFAULT };
 const bfSubs = new Set<(f: BuyFilters) => void>();
 

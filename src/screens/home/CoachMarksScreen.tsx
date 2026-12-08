@@ -7,7 +7,7 @@ import { NAV_HEIGHT } from '../../components/layout/BottomNav';
 import { Btn } from '../../components/ui/Btn';
 import { FadeIn } from '../../components/ui/Motion';
 import { T } from '../../components/ui/T';
-import { coachTargets, measureCoachTarget, setCoachOpen, type CoachKey, type Rect } from '../../lib/coachTargets';
+import { coachScrollTo, coachScrollY, coachTargets, measureCoachTarget, setCoachOpen, type CoachKey, type Rect } from '../../lib/coachTargets';
 import { colors, elev } from '../../theme';
 
 const STEPS = [
@@ -17,6 +17,9 @@ const STEPS = [
   { title: 'Quick navigation', body: 'Home, Buy, Sell, Profile — always one tap away at the bottom.' },
 ];
 const CARD_TOP = [0.1, 0.4, 0.52, 0.35];
+const TARGETS: CoachKey[] = ['search', 'buy', 'sell'];
+/** How much of "Browse by category" must show above the bottom nav. */
+const CATEGORY_PEEK = 66;
 
 /** H-06 Coach marks: four spotlight steps over Home. */
 export function CoachMarksScreen({ onDone }: { onDone: () => void }) {
@@ -24,26 +27,33 @@ export function CoachMarksScreen({ onDone }: { onDone: () => void }) {
   const insets = useSafeAreaInsets();
   const [i, setI] = useState(0);
   const [rects, setRects] = useState(() => ({ ...coachTargets }));
+  const [cardH, setCardH] = useState(0);
   useEffect(() => {
     setCoachOpen(true);
-    return () => setCoachOpen(false);
+    coachScrollTo(0);
+    return () => { coachScrollTo(0); setCoachOpen(false); };
   }, []);
-  // Re-measure on open, again once Home's entrance animations have committed their resting layout,
-  // and on every step, so the spotlight tracks the real position.
-  useEffect(() => {
-    const measureAll = () => (['search', 'buy', 'sell'] as CoachKey[]).forEach(k => measureCoachTarget(k, r => setRects(p => ({ ...p, [k]: r }))));
-    measureAll();
-    const t = setTimeout(measureAll, 450);
-    return () => clearTimeout(t);
-  }, [i]);
   // Measured Home targets, falling back to the design's 375×812 positions.
   const dy = insets.top - 44;
   // search = search bar, buy = entry shortcuts row, sell = Browse by category (cut off above the bottom nav).
   const navTop = H - NAV_HEIGHT - insets.bottom;
+  // Re-measure on open, again once Home's entrance animations have committed their resting layout,
+  // and on every step, so the spotlight tracks the real position. A target that sits under the bottom
+  // nav (short phones) is scrolled into view first.
+  useEffect(() => {
+    const measureAll = () => TARGETS.forEach(k => measureCoachTarget(k, rc => setRects(p => ({ ...p, [k]: rc }))));
+    const key = TARGETS[i];
+    const rc = coachTargets[key];
+    if (key === 'search' || !key || !rc) coachScrollTo(0);
+    else coachScrollTo(rc.y + coachScrollY() + (key === 'sell' ? CATEGORY_PEEK : rc.h) - (navTop - 12));
+    measureAll();
+    const t = setTimeout(measureAll, 450);
+    return () => clearTimeout(t);
+  }, [i, navTop]);
   const fallback: Rect[] = [
-    { x: 16, y: 291 + dy, w: W - 32, h: 54 },
-    { x: 16, y: 568 + dy, w: W - 32, h: 84 },
-    { x: 16, y: 676 + dy, w: W - 32, h: 66 },
+    { x: 16, y: 355 + dy, w: W - 32, h: 54 },
+    { x: 16, y: 696 + dy, w: W - 32, h: 84 },
+    { x: 16, y: 804 + dy, w: W - 32, h: 66 },
   ];
   const aboveNav = (rc: Rect): Rect => ({ ...rc, h: Math.max(24, Math.min(rc.h, navTop - 6 - rc.y)) });
   const spots: (Rect & { r: number })[] = [
@@ -58,6 +68,8 @@ export function CoachMarksScreen({ onDone }: { onDone: () => void }) {
     ? `M${x},${y} H${x + w} V${y + h} H${x} Z`
     : `M${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h - r} Q${x + w},${y + h} ${x + w - r},${y + h} H${x + r} Q${x},${y + h} ${x},${y + h - r} V${y + r} Q${x},${y} ${x + r},${y} Z`;
   const last = i === STEPS.length - 1;
+  // The design's position, moved up where a short phone or large text would put the card over its target.
+  const cardTop = Math.max(insets.top + 8, Math.min(H * CARD_TOP[i], y - 12 - cardH));
   return (
     <View style={styles.root}>
       <Svg width={W} height={H} style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -65,7 +77,7 @@ export function CoachMarksScreen({ onDone }: { onDone: () => void }) {
         <SvgRect x={x} y={y} width={w} height={h} rx={r} fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth={2.5} />
       </Svg>
       <Pressable style={StyleSheet.absoluteFill} onPress={onDone} accessibilityLabel="Dismiss tips" />
-      <View style={[styles.cardPos, { top: H * CARD_TOP[i] }]}>
+      <View style={[styles.cardPos, { top: cardTop }]} onLayout={e => setCardH(e.nativeEvent.layout.height)}>
         <FadeIn key={i} style={styles.card}>
           <View style={styles.stepRow}>
             <View style={styles.step}><T s={10} w={700} c="#FFFFFF">Step {i + 1} of {STEPS.length}</T></View>

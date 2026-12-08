@@ -23,7 +23,7 @@ export function VRTourScreen({ back, ctx }: ScreenProps) {
       } />
       <View style={styles.px4}>
         <View style={styles.vr}>
-          <PhotoPlaceholder tag={'vr-' + (ctx?.p?.id || 'p1') + '-' + ROOMS[room]} style={StyleSheet.absoluteFill} />
+          <PhotoPlaceholder tag={'vr-' + (ctx?.p?.id || 'p1') + '-' + ROOMS[room]} src={ctx?.p?.images?.[0]} style={StyleSheet.absoluteFill} />
           <View style={[StyleSheet.absoluteFill, styles.dim]} />
           <View style={[StyleSheet.absoluteFill, styles.center]}>
             <View style={styles.ring80}><View style={styles.ring48}><Icon name="rotate-3d" size={24} color="white" /></View></View>

@@ -142,7 +142,7 @@ export function EnquiryScreen({ go, back, ctx }: ScreenProps) {
       <TopBar onBack={back} title="Submit Enquiry" />
       <View style={styles.body}>
         <View style={styles.ref}>
-          <PhotoPlaceholder tag={p.id} style={styles.thumb} noShade />
+          <PhotoPlaceholder tag={p.id} src={p.images?.[0]} style={styles.thumb} noShade />
           <View style={styles.flex1}>
             <T s={13.5} w={700} truncate>{p.title}</T>
             <T s={12} w={600} c={colors.brand700}>{formatINR(p.price)} · {typeLabelOf(p.type)}</T>

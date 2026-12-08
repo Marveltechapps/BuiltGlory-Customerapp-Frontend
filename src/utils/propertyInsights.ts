@@ -2,18 +2,32 @@
 import type { Property } from '../types/property';
 import { formatINR } from './format';
 
-export interface Nearby { icon: string; label: string; color: string; km: string }
+export interface Nearby { icon: string; label: string; color: string; distance: string }
 
-/** Nearby places only when the listing itself includes them. Distances are never invented. */
-export const nearbyFor = (p: Property & { nearbyPlaces?: Array<{ label?: string; name?: string; km?: string | number; distanceKm?: number; icon?: string }> }): Nearby[] => {
-  const places = p.nearbyPlaces;
-  if (!Array.isArray(places)) return [];
-  return places.flatMap(place => {
+/** Icon and colour per nearby-place type from the API; anything else is a map pin. */
+const NEARBY_LOOK: Record<string, [string, string]> = {
+  school: ['school', '#1A6FFF'], hospital: ['hospital', '#F43F5E'], metro: ['train-front', '#8B5CF6'], bus: ['train-front', '#8B5CF6'],
+  airport: ['plane', '#8B5CF6'], mall: ['shopping-bag', '#F59E0B'], office: ['briefcase', '#0EA5E9'], park: ['trees', '#10B981'], temple: ['landmark', '#10B981'],
+};
+
+/** Nearby places only when the listing itself includes them, nearest first. Distances are never invented. */
+export const nearbyFor = (p: Pick<Property, 'nearbyPlaces'>): Nearby[] => (p.nearbyPlaces || [])
+  .flatMap(place => {
     const label = place.label || place.name;
     const km = place.km ?? place.distanceKm;
-    if (!label || km == null || km === '') return [];
-    return [{ icon: place.icon || 'map-pin', label, color: '#1A6FFF', km: String(km) }];
-  });
+    const distance = km != null && km !== '' ? `${km} km` : place.distance?.trim();
+    if (!label || !distance) return [];
+    const [icon, color] = NEARBY_LOOK[place.type || ''] || ['map-pin', '#1A6FFF'];
+    return [{ icon: place.icon || icon, label, color, distance, sort: kmOf(distance) }];
+  })
+  .sort((x, y) => x.sort - y.sort)
+  .map(({ sort: _sort, ...n }) => n);
+
+/** "1.2 km" or "800 m" in km, for sorting; text without a number goes last. */
+const kmOf = (d: string): number => {
+  const n = parseFloat(d);
+  if (Number.isNaN(n)) return Number.MAX_VALUE;
+  return /\d\s*m(et|\b)/i.test(d) ? n / 1000 : n;
 };
 
 export interface Advantage { icon: string; color: string; title: string; body: string }

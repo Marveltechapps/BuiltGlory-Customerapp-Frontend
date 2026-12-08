@@ -19,6 +19,8 @@ export interface PropertyCardProps {
     location?: string;
     city?: string;
     bhk?: number | null;
+  /** The listing's own photos; the first is the cover. */
+  images?: string[];
     area?: number | null;
     verified?: boolean;
     negotiable?: boolean;
@@ -143,7 +145,7 @@ export function PropertyCard({ p, onPress, onFav, fav, variant = 'list', access,
     return (
       <View style={card}>
         <Press onPress={onPress} style={styles.block}>
-          <PhotoPlaceholder tag={p.id} height={112} noShade>
+          <PhotoPlaceholder tag={p.id} src={p.images?.[0]} height={112} noShade>
             <CardBadges p={p} single />
             {p.soldOut && <SoldStamp small />}
           </PhotoPlaceholder>
@@ -173,7 +175,7 @@ export function PropertyCard({ p, onPress, onFav, fav, variant = 'list', access,
     return (
       <View style={card}>
         <Press onPress={onPress} style={styles.compactRow}>
-          <PhotoPlaceholder tag={p.id} style={styles.thumb} noShade>
+          <PhotoPlaceholder tag={p.id} src={p.images?.[0]} style={styles.thumb} noShade>
             {p.soldOut && <SoldStamp small />}
           </PhotoPlaceholder>
           <View style={styles.compactBody}>
@@ -192,7 +194,7 @@ export function PropertyCard({ p, onPress, onFav, fav, variant = 'list', access,
   return (
     <View style={card}>
       <Press onPress={onPress} style={styles.block}>
-        <PhotoPlaceholder tag={p.id} height={196} noShade>
+        <PhotoPlaceholder tag={p.id} src={p.images?.[0]} height={196} noShade>
           <CardBadges p={p} />
           {p.soldOut && <SoldStamp />}
         </PhotoPlaceholder>

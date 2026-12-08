@@ -1,8 +1,8 @@
 import { useEffect, useState, type RefObject } from 'react';
 import type { View } from 'react-native';
 
-// Whether the coach-mark overlay is showing: Home holds its hero banner on slide 1 meanwhile,
-// since the first step spotlights the search box.
+// Whether the coach-mark overlay is showing: Home holds its hero banner on the Buy & Sell slide
+// meanwhile, since the first step spotlights the search box.
 let coachOpen = false;
 const coachSubs = new Set<(open: boolean) => void>();
 export function setCoachOpen(open: boolean) {
@@ -18,6 +18,19 @@ export function useCoachOpen(): boolean {
   }, []);
   return open;
 }
+
+// Home's scroll position while the overlay is open, so a step can bring its target above the bottom nav.
+let scroller: ((y: number) => void) | null = null;
+let scrolledTo = 0;
+export function setCoachScroller(fn: ((y: number) => void) | null) {
+  scroller = fn;
+  scrolledTo = 0;
+}
+export function coachScrollTo(y: number) {
+  scrolledTo = Math.max(0, Math.round(y));
+  scroller?.(scrolledTo);
+}
+export const coachScrollY = () => scrolledTo;
 
 // Screen rectangles of the Home elements the coach marks spotlight.
 // Home registers the views; the overlay re-measures them when it opens.

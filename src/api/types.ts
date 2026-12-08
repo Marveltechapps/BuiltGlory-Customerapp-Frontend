@@ -98,7 +98,9 @@ export interface PropertyMetricsApi {
 export interface PropertyNearbyApi {
   name: string;
   type?: string;
+  /** Display text, e.g. "1.2 km". */
   distance?: string;
+  distanceKm?: number | null;
 }
 
 export interface PropertyAdvantagesApi {
@@ -130,8 +132,8 @@ export interface PropertyApi {
   highlights?: string[];
   metrics?: PropertyMetricsApi;
   builder?: string;
-  rating?: number;
-  /** Time-bound offer on the listing (not sent by the API yet; cards show it when present). */
+  rating?: { average?: number | null; count?: number } | number | null;
+  /** Time-bound offer on the listing (the API drops it once it expires). */
   offer?: PropertyOfferApi | null;
   soldAt?: string | null;
   createdAt?: string;

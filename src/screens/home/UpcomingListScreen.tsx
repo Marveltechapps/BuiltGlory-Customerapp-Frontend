@@ -89,7 +89,7 @@ export function UpcomingListScreen({ go, back, fav, toggleFav }: ScreenProps) {
           {list.map(p => (
             <View key={p.id} style={styles.card}>
               <Pressable onPress={() => go('propertyDetail', { p })}>
-                <PhotoPlaceholder tag={p.id} height={150}>
+                <PhotoPlaceholder tag={p.id} src={p.images?.[0]} height={150}>
                   <View style={styles.tl12}><Badge color="amber">Coming soon</Badge></View>
                   <View style={styles.tr12}><Heart active={fav.has(p.id)} onPress={() => toggleFav(p.id)} /></View>
                 </PhotoPlaceholder>

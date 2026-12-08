@@ -28,12 +28,12 @@ export function CatTile({ t, onPress, active, style }: { t: PropertyType; onPres
   );
 }
 
-/** 14 property types as 2-column photo tiles (B-01 Buy and SL-03 Sell pickers). */
-export function PropertyTypeGrid({ onSelect, active }: { onSelect: (id: string) => void; active?: string | null }) {
+/** Property types as 2-column photo tiles: all 14 on B-01 Buy; SL-03 Sell leaves some out with `exclude`. */
+export function PropertyTypeGrid({ onSelect, active, exclude = [] }: { onSelect: (id: string) => void; active?: string | null; exclude?: string[] }) {
   return (
     <View style={styles.wrap}>
       <Grid cols={2} gap={10}>
-        {PROPERTY_TYPES.map(t => <CatTile key={t.id} t={t} active={active === t.id} onPress={() => onSelect(t.id)} />)}
+        {PROPERTY_TYPES.filter(t => !exclude.includes(t.id)).map(t => <CatTile key={t.id} t={t} active={active === t.id} onPress={() => onSelect(t.id)} />)}
       </Grid>
     </View>
   );

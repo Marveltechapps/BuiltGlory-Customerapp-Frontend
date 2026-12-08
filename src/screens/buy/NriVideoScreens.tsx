@@ -135,7 +135,7 @@ export function NRIVideoCallScreen({ go, back, ctx }: ScreenProps) {
       <TopBar onBack={back} title="Schedule Video Call" sub="NRI Property Tour" />
       <View style={styles.body}>
         <View style={styles.prop}>
-          <PhotoPlaceholder tag={p.id} style={styles.thumb} />
+          <PhotoPlaceholder tag={p.id} src={p.images?.[0]} style={styles.thumb} />
           <View style={styles.flex1}>
             <T s={13} w={600} truncate>{p.title}</T>
             <T s={11} c={colors.ink500} truncate>{p.location}</T>

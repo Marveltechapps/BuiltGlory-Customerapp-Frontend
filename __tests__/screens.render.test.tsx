@@ -5,6 +5,7 @@
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { CatTile } from '../src/components/PropertyTypeGrid';
 import { AppConfigProvider } from '../src/context/AppConfigContext';
 import { AuthProvider } from '../src/context/AuthContext';
 import { FavoritesProvider } from '../src/context/FavoritesContext';
@@ -257,6 +258,59 @@ const flush = async () => {
   for (let i = 0; i < 5; i++) await Promise.resolve();
 };
 
+/** Mounts a registered screen with its PARAMS entry. */
+async function mount(name: ScreenName): Promise<ReactTestRenderer.ReactTestRenderer> {
+  const entry = SCREENS[name]!;
+  const Comp = entry.Comp!;
+  const flow = flowOf(entry.group);
+  let tree: ReactTestRenderer.ReactTestRenderer | undefined;
+  await act(async () => {
+    tree = ReactTestRenderer.create(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <AppConfigProvider>
+          <AuthProvider>
+            <FavoritesProvider>
+              <SellFlowProvider>
+                <ToastProvider>
+                  <NavContext.Provider value={nav}>
+                    <ScreenContext.Provider
+                      value={{
+                        name,
+                        key: name,
+                        focused: true,
+                        flow,
+                        firstVisit: false,
+                      }}
+                    >
+                      <Comp
+                        params={PARAMS[name] ?? {}}
+                        go={nav.go}
+                        back={nav.back}
+                        jump={nav.jump}
+                        ctx={PARAMS[name] ?? {}}
+                        fav={new Set()}
+                        toggleFav={() => undefined}
+                        onNav={() => undefined}
+                        guest={false}
+                        signIn={() => undefined}
+                        onGuest={() => undefined}
+                        onNext={() => undefined}
+                        onDone={() => undefined}
+                      />
+                    </ScreenContext.Provider>
+                  </NavContext.Provider>
+                </ToastProvider>
+              </SellFlowProvider>
+            </FavoritesProvider>
+          </AuthProvider>
+        </AppConfigProvider>
+      </SafeAreaProvider>,
+    );
+    await flush();
+  });
+  return tree!;
+}
+
 describe('screen registry', () => {
   it('registers a component for every route', () => {
     for (const name of Object.keys(PARAMS) as ScreenName[]) {
@@ -269,56 +323,24 @@ describe('screen registry', () => {
   it.each(Object.keys(PARAMS) as ScreenName[])('renders %s', async name => {
     const entry = SCREENS[name];
     if (!entry?.Comp) return;
-    const Comp = entry.Comp;
-    const flow = flowOf(entry.group);
-    let tree: ReactTestRenderer.ReactTestRenderer | undefined;
+    const tree = await mount(name);
+    expect(tree.toJSON()).toBeTruthy();
     await act(async () => {
-      tree = ReactTestRenderer.create(
-        <SafeAreaProvider initialMetrics={metrics}>
-          <AppConfigProvider>
-            <AuthProvider>
-              <FavoritesProvider>
-                <SellFlowProvider>
-                  <ToastProvider>
-                    <NavContext.Provider value={nav}>
-                      <ScreenContext.Provider
-                        value={{
-                          name,
-                          key: name,
-                          focused: true,
-                          flow,
-                          firstVisit: false,
-                        }}
-                      >
-                        <Comp
-                          params={PARAMS[name] ?? {}}
-                          go={nav.go}
-                          back={nav.back}
-                          jump={nav.jump}
-                          ctx={PARAMS[name] ?? {}}
-                          fav={new Set()}
-                          toggleFav={() => undefined}
-                          onNav={() => undefined}
-                          guest={false}
-                          signIn={() => undefined}
-                          onGuest={() => undefined}
-                          onNext={() => undefined}
-                          onDone={() => undefined}
-                        />
-                      </ScreenContext.Provider>
-                    </NavContext.Provider>
-                  </ToastProvider>
-                </SellFlowProvider>
-              </FavoritesProvider>
-            </AuthProvider>
-          </AppConfigProvider>
-        </SafeAreaProvider>,
-      );
-      await flush();
+      tree.unmount();
     });
-    expect(tree!.toJSON()).toBeTruthy();
-    await act(async () => {
-      tree!.unmount();
-    });
+  });
+
+  it('offers Organic Home when buying but not when selling', async () => {
+    const tiles = async (name: ScreenName) => {
+      const tree = await mount(name);
+      const ids = new Set(tree.root.findAllByType(CatTile).map(t => t.props.t.id as string));
+      await act(async () => {
+        tree.unmount();
+      });
+      return [...ids];
+    };
+    const buy = await tiles('buyTypes');
+    expect(buy).toContain('organic');
+    expect(await tiles('sellType')).toEqual(buy.filter(id => id !== 'organic'));
   });
 });

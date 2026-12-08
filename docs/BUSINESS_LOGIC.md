@@ -143,7 +143,7 @@ Source: [sampleData.ts](../src/config/sampleData.ts), [types/property.ts](../src
 | `negotiable` | Shows "Price negotiable" advantage and matches the Negotiable quick chip |
 | `bhk = 0` | Plot, land or commercial. Shown as "Plot" in the enquiry header |
 
-13 property types are offered on Buy (B-01) and Sell (SL-03): Plot, Apartment, Villa, Commercial, Land Bank, Fractional Ownership, 3D Print Home, Organic Home, CEO Mansion, Holiday Home, Farmhouse, NRI Services, Interior.
+14 property types are offered on Buy (B-01): Plot, Apartment, Villa, Commercial, Land Bank, Fractional Ownership, 3D Print Home, Organic Home, CEO Mansion, Holiday Home, Farmhouse, NRI Services, Senior Citizen, Interior. Sell (SL-03) offers the same list without Organic Home.
 
 ### 5.2 Money formatting
 
@@ -163,7 +163,8 @@ Source: [propertyInsights.ts](../src/utils/propertyInsights.ts).
 
 - **Price vs average**: `diff = round((sqftPrice − avg) / avg × 100)`, where `avg` is the mean `sqftPrice` across listings of the same type. Shown as "N% below / above {type} average" or "At {type} average".
 - **Advantages** list, each shown only when its condition holds: verified, sqft price, negotiable, amenity count, demand (enquiries and views), rating.
-- **Nearby distances**: 6 categories (schools, hospital, metro, shopping, IT corridor, bank) with a deterministic placeholder distance of 0.3–3.6 km derived from a hash of property id + label, sorted nearest first. Replace with real geodata.
+- **Nearby places** come from the listing (`nearbyPlaces`), nearest first, with an icon per type. A place without a name or distance is left out, and the section is hidden when there are none. Distances are never made up.
+- **Photos**: cards, the gallery and summary rows show the listing's own photos (the cover first). Bundled sample photos appear only when a listing has none.
 
 ---
 
@@ -468,5 +469,4 @@ Done means buy stage ≥ 9 or sell stage ≥ 12.
 | 65% payment success | `TokenPayment` | `POST /payments/token` result |
 | 70% avatar upload success | `ProfileSetupScreen` | Upload response |
 | Fixed visit calendar base date and NRI dates | `VisitScreens`, `NriVideoScreens` | `GET /visits/availability` |
-| Nearby distances from a hash | `propertyInsights.ts` | Geo data |
 | In-memory state | All stores | Server state plus device persistence for the token |

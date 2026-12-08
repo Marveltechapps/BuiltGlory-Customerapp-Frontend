@@ -1,6 +1,6 @@
 // Photo library from the design: AI-generated sample photos bundled with the app
-// (the same set as the web app). The same tag always resolves to the same photo.
-// Sample images only: replace with real listing photos before launch.
+// (the same set as the web app, except p11, p13 and p14: modern stock homes from its public/banners). The same tag always resolves to the same photo.
+// Sample images only: shown when a listing has no photos of its own.
 import type { ImageSourcePropType } from 'react-native';
 
 const PHOTOS = {
@@ -31,7 +31,7 @@ export type PhotoKey = keyof typeof PHOTOS;
 
 /** Poster frame of the design's home hero video. */
 export const HERO_POSTER: ImageSourcePropType = require('../../assets/images/photos/hero_poster.jpg');
-/** Organic banner photo: Home hero slide 2 and the OR-01 Organic hero. */
+/** Organic banner photo: Home hero slide 1 and the OR-01 Organic hero (poster frame of the design's organic video). */
 export const ORGANIC_HERO: ImageSourcePropType = require('../../assets/images/photos/organic_hero.jpg');
 
 export const INTERIORS: PhotoKey[] = ['in-living', 'in-bedroom', 'in-kitchen', 'in-bath'];
@@ -65,8 +65,12 @@ export function catPhoto(type: string): ImageSourcePropType {
   return PHOTOS[CAT_IMG[type] || 'p1'];
 }
 
-/** Gallery tags: exterior first, then living, bedroom, kitchen, bath (homes) or outdoor shots (plots, land, commercial). */
-export function galleryFor(p: { id: string; bhk?: number | null; type?: string }): string[] {
+/** True for a real photo address (API URL or a file picked on the phone), false for a sample-photo tag. */
+export const isPhotoUrl = (s: string): boolean => /^(https?|file|content|data):/i.test(s);
+
+/** The listing's own photos. With none: sample tags, exterior first, then rooms (homes) or outdoor shots (plots, land, commercial). */
+export function galleryFor(p: { id: string; bhk?: number | null; type?: string; images?: string[] }): string[] {
+  if (p.images?.length) return p.images;
   const isHome = (p.bhk ?? 0) > 0 && !['plot', 'land', 'commercial'].includes(String(p.type));
   return [p.id, ...(isHome ? INTERIORS : OUTDOOR.filter(k => k !== p.id).slice(0, 4))];
 }

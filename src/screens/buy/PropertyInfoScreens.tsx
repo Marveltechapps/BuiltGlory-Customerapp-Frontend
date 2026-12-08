@@ -120,7 +120,7 @@ export function LocationScreen(props: ScreenProps) {
                       <View style={[styles.nearIcon, { backgroundColor: n.color + '18' }]}><Icon name={n.icon} size={16} color={n.color} /></View>
                       <View style={styles.flex1}>
                         <T s={12.5} w={700} truncate>{n.label}</T>
-                        <T num s={11} c={colors.ink500}>{n.km} km</T>
+                        <T num s={11} c={colors.ink500}>{n.distance}</T>
                       </View>
                     </View>
                   ))}

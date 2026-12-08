@@ -730,7 +730,7 @@ export function SoldOutScreen({ go, back, ctx }: ScreenProps) {
   }
   return (
     <Screen padBottom>
-      <PhotoPlaceholder tag={sp.id} height={260}>
+      <PhotoPlaceholder tag={sp.id} src={sp.images?.[0]} height={260}>
         <View style={[StyleSheet.absoluteFill, styles.soldOverlay]}>
           <View style={styles.soldStamp}><T s={34} w={900} c="#FFFFFF" ls={0.2}>SOLD</T></View>
         </View>

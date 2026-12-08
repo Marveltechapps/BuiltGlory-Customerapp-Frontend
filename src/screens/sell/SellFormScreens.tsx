@@ -357,7 +357,7 @@ export function SellPhotosScreen(raw: ScreenProps) {
     <Screen footer={<BottomBar><SolidBtn disabled={uploading || photos.length < MIN} onPress={() => { if (uploading || photos.length < MIN) return; sdSet({ photos }); go('sellPrice', { photos }); }}>{uploading ? 'Uploading…' : photos.length >= MIN ? `Continue (${photos.length} photos)` : `Add ${MIN - photos.length} more photo${MIN - photos.length === 1 ? '' : 's'}`}</SolidBtn></BottomBar>}>
       <SellHeader step={6} back={back} title="Add Photos" />
       <View style={styles.list}>
-        <T s={12} c={colors.ink500} style={styles.mb12}>Add at least {MIN} photos. The first one is your cover. Only uploaded URLs are stored.</T>
+        <T s={12} c={colors.ink500} style={styles.mb12}>Add at least {MIN} photos. The first one is your cover.</T>
         <Grid cols={3} gap={8} style={styles.mb16}>
           {tiles.map((t, idx) => t.kind === 'photo' ? (
             <View key={'p' + idx} style={styles.square}>

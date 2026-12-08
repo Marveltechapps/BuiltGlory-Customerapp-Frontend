@@ -56,7 +56,7 @@ export function ShareScreen({ back, ctx }: ScreenProps) {
       <TopBar onBack={back} title="Share property" />
       <View style={styles.px4}>
         <View style={styles.summary}>
-          <PhotoPlaceholder tag={p.id} style={styles.thumb} />
+          <PhotoPlaceholder tag={p.id} src={p.images?.[0]} style={styles.thumb} />
           <View style={styles.flex1}>
             <T s={13} w={600} truncate>{p.title}</T>
             <T s={11} c={colors.ink500} truncate>{p.location} · {formatINR(p.price)}</T>
@@ -68,7 +68,7 @@ export function ShareScreen({ back, ctx }: ScreenProps) {
             <Pressable key={l} onPress={() => { if (l === 'Copy link') { setCopied(true); setTimeout(() => setCopied(false), 1500); } else openShare(l); }}
               style={({ pressed }) => [styles.channel, pressed && styles.channelPressed]} accessibilityRole="button">
               <View style={[styles.channelIcon, { backgroundColor: c + '20' }]}><Icon name={i} size={18} color={c} /></View>
-              <T s={10.5} w={500} align="center">{l}</T>
+              <T s={10.5} w={500} align="center" numberOfLines={1}>{l}</T>
             </Pressable>
           ))}
         </Grid>
@@ -97,7 +97,7 @@ const styles = StyleSheet.create({
   mb20: { marginBottom: 20 },
   summary: { backgroundColor: colors.ink50, borderRadius: 14, padding: 12, flexDirection: 'row', gap: 12, alignItems: 'center', marginBottom: 20 },
   thumb: { width: 72, height: 72, borderRadius: 6 },
-  channel: { padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.ink200, alignItems: 'center' },
+  channel: { paddingVertical: 12, paddingHorizontal: 4, borderRadius: 14, borderWidth: 1, borderColor: colors.ink200, alignItems: 'center' },
   channelPressed: { borderColor: colors.brand300 },
   channelIcon: { width: 40, height: 40, borderRadius: 9999, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
   link: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 14, backgroundColor: colors.ink50, borderWidth: 1, borderColor: colors.ink200 },

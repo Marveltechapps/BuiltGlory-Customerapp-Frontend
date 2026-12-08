@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Rect } from 'react-native-svg';
 import { mapProperties } from '../../api/mappers';
@@ -85,6 +85,7 @@ function PhotoViewer({ p, gallery, index, onIndex, onClose }: { p: Property; gal
 export function PropertyDetailScreen({ go, back, ctx, fav, toggleFav }: ScreenProps) {
   const { property: p, loading, error } = useResolvedProperty(ctx);
   const insets = useSafeAreaInsets();
+  const narrow = useWindowDimensions().width < 400;
   const [img, setImg] = useState(0);
   const [viewer, setViewer] = useState(false);
   const [tab, setTab] = useState('overview');
@@ -231,14 +232,14 @@ export function PropertyDetailScreen({ go, back, ctx, fav, toggleFav }: ScreenPr
               ))}
             </View>
           </View>
-          <Grid cols={4} gap={6} style={styles.mt6}>
+          {gallery.length > 1 && <Grid cols={Math.min(4, gallery.length - 1)} gap={6} style={styles.mt6}>
             {gallery.slice(1, 5).map((k, i) => (
               <Press key={k + i} onPress={() => openAt(i + 1)} scaleTo={1} accessibilityLabel={`Open photo ${i + 2} of ${gallery.length}`} style={styles.small}>
                 <PhotoPlaceholder tag={k} height={62} noShade />
                 {i === 3 && <View style={styles.seeAll}><T s={11} w={700} c={colors.white} align="center" lh={1.25}>See all {gallery.length} photos</T></View>}
               </Press>
             ))}
-          </Grid>
+          </Grid>}
         </View>
 
         {/* Header: price, beds, sqft, address, status, EMI, negotiable */}
@@ -419,9 +420,9 @@ export function PropertyDetailScreen({ go, back, ctx, fav, toggleFav }: ScreenPr
         </>
       }>
         <View style={styles.dockRow}>
-          <Btn flex icon="send" onPress={() => go('enquiry', { p })}>Enquire</Btn>
-          {/* Natural width so the label never truncates; Enquire takes the rest */}
-          <Btn variant="outline" icon="video" onPress={() => go('nriVideoCall', { p })}>NRI video tour</Btn>
+          <Btn flex compact={narrow} icon="send" onPress={() => go('enquiry', { p })}>Enquire</Btn>
+          {/* Natural width so the label never truncates; Enquire takes the rest (tighter padding below 400dp so it fits too) */}
+          <Btn variant="outline" compact={narrow} icon="video" onPress={() => go('nriVideoCall', { p })}>NRI video tour</Btn>
           <Btn variant="outline" icon="git-compare" style={styles.compareBtn} accessibilityLabel={inCompare ? 'Open compare' : 'Compare'}
             onPress={() => { if (!getJ().compare.includes(p.id)) jToggleCompare(p.id); go('compare', { p }); }} />
         </View>

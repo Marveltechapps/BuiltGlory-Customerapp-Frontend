@@ -17,7 +17,8 @@ type LocalContent = {
   publishedAt?: string;
 };
 
-export const USE_LOCAL_SAMPLE = true;
+/** When false, listings/config/content hit the live API (`src/api/config.ts`). Keep true only for offline UI preview. */
+export const USE_LOCAL_SAMPLE = false;
 
 export function throwIfAborted(signal?: AbortSignal): void {
   if (!signal?.aborted) return;

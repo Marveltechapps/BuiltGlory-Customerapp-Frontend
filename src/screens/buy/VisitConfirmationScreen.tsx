@@ -52,7 +52,7 @@ export function VisitConfirmationScreen({ go, ctx }: ScreenProps) {
           </View>
           <View style={styles.ticketBody}>
             <View style={styles.row12}>
-              <PhotoPlaceholder tag={p.id} style={styles.thumb} />
+              <PhotoPlaceholder tag={p.id} src={p.images?.[0]} style={styles.thumb} />
               <View style={styles.flex1}>
                 <T s={13} w={600} truncate>{p.title}</T>
                 <T s={11} c={colors.ink500}>{p.location}, {p.city}</T>

@@ -149,11 +149,13 @@ export function Screen({ children, dark, padBottom, fill, bleed, footer, backgro
       }
       if (child.type === StickyHeader) {
         // On a bleed screen, a transparent band the height of the status bar rides above the row
-        // (pulled up over the content before it), so the pinned row clears the status bar.
+        // (pulled up over the content before it), so the pinned row clears the status bar. The band must
+        // let taps through to that content: box-none is also in the style because ScrollView wraps sticky
+        // children in a view of its own that takes only their style.
         const pad = bleed ? insets.top : 0;
         stickyIdx.push(out.length);
         out.push(
-          <View key={child.key ?? `st${out.length}`} pointerEvents="box-none" style={{ paddingTop: pad, marginTop: -pad }}>
+          <View key={child.key ?? `st${out.length}`} pointerEvents="box-none" style={[styles.band, { paddingTop: pad, marginTop: -pad }]}>
             {(child.props as { children?: React.ReactNode }).children}
           </View>,
         );
@@ -208,6 +210,7 @@ const styles = StyleSheet.create({
   dark: { backgroundColor: colors.ink900 },
   scroll: { flex: 1 },
   fill: { flexGrow: 1 },
+  band: { pointerEvents: 'box-none' },
   bar: { paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8, borderBottomWidth: 1, borderBottomColor: 'transparent', zIndex: 20 },
   barStuck: { backgroundColor: 'rgba(255,255,255,0.88)', borderBottomColor: 'rgba(226,232,240,0.7)', boxShadow: '0 6px 18px -12px rgba(15,23,42,0.25)' },
   barStuckDark: { backgroundColor: 'rgba(15,23,42,0.85)', borderBottomColor: 'rgba(255,255,255,0.1)' },

@@ -69,7 +69,7 @@ export function DetailLocationAdvantages({ p, go }: { p: Property; go: (s: Scree
             {near.map(n => (
               <View key={n.label} style={styles.nearCell}>
                 <T s={10.5} c={colors.ink500} truncate>{n.label}</T>
-                <T num s={12.5} w={700}>{n.km} km</T>
+                <T num s={12.5} w={700}>{n.distance}</T>
               </View>
             ))}
           </View>

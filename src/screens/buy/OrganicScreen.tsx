@@ -7,13 +7,13 @@ import { EmptyGlyph } from '../../components/hero/StatusHero';
 import { Icon } from '../../components/icons/Icon';
 import { Grid } from '../../components/layout/Grid';
 import { Screen, StickyHeader } from '../../components/layout/Screen';
-import { FloatingLeaf, LeafShape, OG, PulseDot, ZoomPhoto } from '../../components/OrganicParts';
+import { FloatingLeaf, LeafShape, OG, OrganicPitch, PulseDot, ZoomPhoto } from '../../components/OrganicParts';
 import { PropertyCard, typeLabelOf } from '../../components/PropertyCard';
 import { buzz, Press } from '../../components/ui/Press';
 import { DragSheet } from '../../components/ui/Sheet';
 import { T } from '../../components/ui/T';
 import { ORGANIC_SUBS } from '../../config/buyContent';
-import { BF_DEFAULT, setBF } from '../../context/journeyStore';
+import { BF_DEFAULT, inOrganicTab, setBF } from '../../context/journeyStore';
 import { useReduceMotion } from '../../lib/useReduceMotion';
 import type { ScreenProps } from '../../navigation/types';
 import * as properties from '../../services/properties.service';
@@ -26,8 +26,8 @@ import { cacheProperties } from '../../utils/propertyCache';
 // OR-01 Organic (web parity, screens-organic.jsx): nature hero · "Find your organic space" photo tabs ·
 // Why organic band · Wellness built in · the same listings as Buy · closing call to action.
 
-/** Hero leaves: [left %, top %, size, delay s, colour]. */
-const OG_LEAVES: [number, number, number, number, string][] = [[6, 22, 30, 0, '#86EFAC'], [78, 14, 24, 1.2, '#4ADE80'], [86, 52, 34, 0.6, '#BBF7D0'], [60, 70, 20, 1.8, '#86EFAC'], [18, 76, 22, 2.4, '#DCFCE7']];
+/** Hero leaves, placed in the gaps around the text on a phone's width: [left %, top %, size, delay s, colour]. */
+const OG_LEAVES: [number, number, number, number, string][] = [[66, 11, 24, 0, '#86EFAC'], [89, 17, 30, 0.6, '#BBF7D0'], [52, 22, 18, 1.2, '#4ADE80'], [84, 46, 28, 1.8, '#86EFAC'], [88, 32, 18, 2.4, '#DCFCE7'], [60, 47, 20, 0.9, '#4ADE80']];
 const OG_WHY: [string, string, string][] = [
   ['brick-wall', 'Earth-block walls', 'Compressed earth blocks keep rooms naturally cool'],
   ['paint-roller', 'Lime plaster', 'A breathable, natural lime finish'],
@@ -103,9 +103,12 @@ export function OrganicScreen({ go, back, ctx, fav, toggleFav }: ScreenProps) {
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<ScrollView>(null);
   const listRef = useRef<View>(null);
+  const catsRef = useRef<View>(null);
+  const chipsRef = useRef<ScrollView>(null);
+  const chipX = useRef<Record<string, number>>({});
   const scrollYRef = useRef(0);
   const scrollY = useRef(new Animated.Value(0)).current;
-  const heroH = 500 - 44 + insets.top;
+  const heroH = 640 - 44 + insets.top;
 
   useEffect(() => {
     const ac = new AbortController();
@@ -129,10 +132,9 @@ export function OrganicScreen({ go, back, ctx, fav, toggleFav }: ScreenProps) {
   }, []);
 
   const S = ORGANIC_SUBS.find(x => x[0] === sub) || ORGANIC_SUBS[0];
-  const inTab = (types: string[] | null) => (p: Property) => !types || types.includes(p.type);
-  const count = (k: string) => all.filter(inTab((ORGANIC_SUBS.find(x => x[0] === k) || ORGANIC_SUBS[0])[3])).length;
+  const count = (k: string) => all.filter(inOrganicTab((ORGANIC_SUBS.find(x => x[0] === k) || ORGANIC_SUBS[0])[3])).length;
   const term = q.trim().toLowerCase();
-  let list = all.filter(inTab(S[3]));
+  let list = all.filter(inOrganicTab(S[3]));
   if (term) list = list.filter(p => [p.title, p.location, p.city, typeLabelOf(p.type)].join(' ').toLowerCase().includes(term));
   if (bhk !== 'any') list = list.filter(p => (bhk === '4' ? p.bhk >= 4 : String(p.bhk) === bhk));
   if (budget < ANY_PRICE) list = list.filter(p => priceOf(p) <= budget * 1e5);
@@ -143,13 +145,19 @@ export function OrganicScreen({ go, back, ctx, fav, toggleFav }: ScreenProps) {
   const cities = [...new Set(list.map(p => p.city).filter(Boolean))];
 
   const pick = (k: string) => { buzz(); setSub(k); };
-  // Bring the listings heading to the top, just under the status bar.
-  const toList = () => {
-    buzz();
-    listRef.current?.measure((_x, _y, _w, _h, _px, py) => {
+  // Bring a section's heading to the top, just under the status bar.
+  const scrollToView = (ref: React.RefObject<View | null>) => {
+    ref.current?.measure((_x, _y, _w, _h, _px, py) => {
       scrollRef.current?.scrollTo({ y: Math.max(0, scrollYRef.current + py - insets.top), animated: !reduce });
     });
   };
+  const toList = () => { buzz(); scrollToView(listRef); };
+  const toCategories = () => { buzz(); scrollToView(catsRef); };
+  // Picking a category tile opens its listings: filter, then scroll down to the results.
+  const openSub = (k: string) => { pick(k); scrollToView(listRef); };
+  // Keep the selected chip visible: the later categories start off-screen.
+  const showChip = (animated: boolean) => chipsRef.current?.scrollTo({ x: Math.max(0, (chipX.current[sub] ?? 0) - 16), animated });
+  useEffect(() => { showChip(!reduce); }, [sub]); // eslint-disable-line react-hooks/exhaustive-deps
   const showAll = () => { setBF({ ...BF_DEFAULT }); go('buyList', { type: 'all' }); };
   const nLabel = `${list.length} ${list.length === 1 ? 'property' : 'properties'}`;
 
@@ -212,15 +220,14 @@ export function OrganicScreen({ go, back, ctx, fav, toggleFav }: ScreenProps) {
             <Icon name="sprout" size={14} color="#BBF7D0" />
             <T s={12} w={700} c={colors.white}>Live Organic</T>
           </View>
-          <T display s={30} w={800} c={colors.white} lh={1.06} ls={-0.03} style={[styles.mt12, styles.shadowLg]} accessibilityRole="header">Organic Home.{'\n'}Physical and Mind Wellness.</T>
-          <T s={14} lh={1.625} c="rgba(255,255,255,0.95)" style={styles.mt10}>A healthier home for body and mind. We specialise in organic home construction. If you care about your family's health and future, Builtglory is your next move.</T>
+          <OrganicPitch />
           <View style={styles.heroBtns}>
             <Press onPress={toList} style={styles.btnWhite}>
               <T s={15} w={700} c={OG.deep}>Explore listings</T>
               <Icon name="arrow-down" size={17} color={OG.deep} />
             </Press>
             <Press onPress={() => go('callUs')} style={styles.btnOutline}>
-              <T s={15} w={700} c={colors.white}>Talk to an organic expert</T>
+              <T s={15} w={700} c={colors.white}>Contact an organic expert</T>
             </Press>
           </View>
         </View>
@@ -230,7 +237,7 @@ export function OrganicScreen({ go, back, ctx, fav, toggleFav }: ScreenProps) {
       </View>
 
       {/* b) Find your organic space */}
-      <View style={styles.pt16}>
+      <View ref={catsRef} collapsable={false} style={styles.pt16}>
         <View style={styles.px16}>
           <T display s={21} w={800} ls={-0.02} c={OG.deep}>Find your organic space</T>
           <T s={13} c={colors.ink700} style={styles.mt2}>Residential, commercial, plots, farmhouses, apartments, villas and homes</T>
@@ -240,14 +247,17 @@ export function OrganicScreen({ go, back, ctx, fav, toggleFav }: ScreenProps) {
             const on = sub === k;
             const n = count(k);
             return (
-              <Press key={k} onPress={() => pick(k)} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${l}, ${n} ${n === 1 ? 'listing' : 'listings'}`} style={styles.tile}>
+              <Press key={k} onPress={() => openSub(k)} accessibilityState={{ selected: on }} accessibilityLabel={`${l}: ${n} ${n === 1 ? 'listing' : 'listings'}, show them`} style={styles.tile}>
                 <Image source={photoFor(img)} resizeMode="cover" style={styles.tileImg} />
                 <View pointerEvents="none" style={[StyleSheet.absoluteFill, on ? styles.tileShadeOn : styles.tileShadeOff]} />
                 {on && <View pointerEvents="none" style={styles.tileRing} />}
                 {on && <View style={styles.tileCheck}><Icon name="check" size={14} color={OG.leaf} strokeWidth={3} /></View>}
                 <View style={styles.tileLabel}>
                   <T s={14} w={800} lh={1.25} c={colors.white}>{l}</T>
-                  <T s={11.5} w={600} c="rgba(255,255,255,0.9)">{loading ? ' ' : `${n} ${n === 1 ? 'listing' : 'listings'}`}</T>
+                  <View style={styles.tileCount}>
+                    <T s={11.5} w={600} c="rgba(255,255,255,0.9)">{loading ? ' ' : `${n} ${n === 1 ? 'listing' : 'listings'}`}</T>
+                    {!loading && <Icon name="arrow-right" size={12} color={colors.white} />}
+                  </View>
                 </View>
               </Press>
             );
@@ -338,14 +348,18 @@ export function OrganicScreen({ go, back, ctx, fav, toggleFav }: ScreenProps) {
       {/* d) Listings */}
       <View ref={listRef} collapsable={false} style={styles.listHead}>
         <T display s={21} w={800} ls={-0.02} c={OG.deep} accessibilityRole="header">{sub === 'all' ? 'All listings' : `${S[1]} listings`}</T>
-        <T s={13} c={colors.ink700} style={styles.mt2}><T w={700}>{list.length}</T> properties{cities.length === 1 ? ` in ${cities[0]}` : ''}</T>
+        <T s={13} c={colors.ink700} style={styles.mt2}><T w={700}>{list.length}</T> {list.length === 1 ? 'property' : 'properties'}{cities.length === 1 ? ` in ${cities[0]}` : ''}</T>
+        <Press onPress={toCategories} hitSlop={10} style={styles.toCats}>
+          <Icon name="arrow-up" size={14} color={OG.leaf} />
+          <T s={13} w={700} c={OG.leaf}>Back to categories</T>
+        </Press>
       </View>
       {/* tab chips stay pinned while scrolling the listings */}
       <StickyHeader>
         <View style={styles.stickyBar}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow} accessibilityLabel="Listing categories">
+          <ScrollView ref={chipsRef} horizontal showsHorizontalScrollIndicator={false} onContentSizeChange={() => showChip(false)} contentContainerStyle={styles.chipRow} accessibilityLabel="Listing categories">
             {ORGANIC_SUBS.map(([k, l]) => (
-              <Press key={k} onPress={() => pick(k)} accessibilityRole="tab" accessibilityState={{ selected: sub === k }} style={[styles.chip, sub === k ? styles.chipOn : styles.chipOff]}>
+              <Press key={k} onPress={() => pick(k)} onLayout={e => { chipX.current[k] = e.nativeEvent.layout.x; }} accessibilityRole="tab" accessibilityState={{ selected: sub === k }} style={[styles.chip, sub === k ? styles.chipOn : styles.chipOff]}>
                 <T s={13} w={700} c={sub === k ? colors.white : colors.ink800}>{l}</T>
               </Press>
             ))}
@@ -435,16 +449,15 @@ const styles = StyleSheet.create({
   row8: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  shadowLg: { textShadowColor: 'rgba(0,0,0,0.25)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 12 },
   strip: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30, backgroundColor: OG.deep },
 
   hero: { overflow: 'hidden', backgroundColor: OG.deep },
-  heroShadeX: { experimental_backgroundImage: 'linear-gradient(90deg, rgba(20,83,45,0.95) 0%, rgba(20,83,45,0.8) 38%, rgba(20,83,45,0.25) 75%, rgba(20,83,45,0.1) 100%)' },
+  heroShadeX: { experimental_backgroundImage: 'linear-gradient(90deg, rgba(20,83,45,0.95) 0%, rgba(20,83,45,0.83) 40%, rgba(20,83,45,0.5) 80%, rgba(20,83,45,0.35) 100%)' },
   heroShadeY: { experimental_backgroundImage: 'linear-gradient(180deg, rgba(20,83,45,0.35) 0%, rgba(20,83,45,0.15) 40%, rgba(20,83,45,0.55) 100%)' },
   back: { position: 'absolute', left: 12, zIndex: 10, width: 44, height: 44, borderRadius: 9999, backgroundColor: 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' },
   heroBody: { justifyContent: 'flex-end', paddingHorizontal: 20, paddingBottom: 64 },
   pill: { alignSelf: 'flex-start', height: 28, paddingHorizontal: 12, borderRadius: 9999, backgroundColor: 'rgba(255,255,255,0.15)', flexDirection: 'row', alignItems: 'center', gap: 6 },
-  heroBtns: { marginTop: 20, gap: 10 },
+  heroBtns: { marginTop: 24, gap: 10 },
   btnWhite: { height: 48, borderRadius: 8, backgroundColor: colors.white, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   btnOutline: { height: 48, borderRadius: 8, borderWidth: 2, borderColor: 'rgba(255,255,255,0.85)', alignItems: 'center', justifyContent: 'center' },
   wave: { position: 'absolute', bottom: 0, left: 0 },
@@ -457,6 +470,7 @@ const styles = StyleSheet.create({
   tileRing: { ...StyleSheet.absoluteFillObject, borderRadius: 16, borderWidth: 3, borderColor: '#4ADE80' },
   tileCheck: { position: 'absolute', top: 8, right: 8, width: 24, height: 24, borderRadius: 9999, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
   tileLabel: { position: 'absolute', left: 10, right: 10, bottom: 10 },
+  tileCount: { flexDirection: 'row', alignItems: 'center', gap: 4 },
 
   why: { marginTop: 32, overflow: 'hidden', backgroundColor: OG.sand },
   whyLeafA: { position: 'absolute', right: -24, top: -24 },
@@ -479,6 +493,7 @@ const styles = StyleSheet.create({
   feature: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
 
   listHead: { paddingTop: 32, paddingBottom: 12, paddingHorizontal: 16 },
+  toCats: { alignSelf: 'flex-start', marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: 4 },
   stickyBar: { paddingVertical: 8, backgroundColor: OG.cream },
   chipRow: { gap: 8, paddingHorizontal: 16 },
   chip: { height: 44, paddingHorizontal: 16, borderRadius: 9999, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },

@@ -29,7 +29,7 @@ const ROWS: RowDef[] = [
   ['Location', p => p.location, (v: string) => v],
   ['Verified', p => p.verified, (v: string) => v],
   ['Negotiable', p => p.negotiable, (v: string) => v],
-  ['Rating', p => p.rating, (v: number) => v + ' ★', false],
+  ['Rating', p => p.rating, (v: number) => (v ? v + ' ★' : '—'), false],
   ['Amenities', p => (p.amenities || []).length, (v: number) => v, false],
 ];
 
@@ -124,7 +124,7 @@ export function CompareScreen({ go, back, ctx }: ScreenProps) {
                     return (
                       <Pressable key={p.id} disabled={full} onPress={() => { jToggleCompare(p.id); buzz(); }}
                         style={[styles.pick, on ? styles.pickOn : styles.pickOff, full && styles.faded]}>
-                        <PhotoPlaceholder tag={p.id} style={styles.pickImg} />
+                        <PhotoPlaceholder tag={p.id} src={p.images?.[0]} style={styles.pickImg} />
                         <View style={styles.flex1}>
                           <T s={13} w={700} truncate>{p.title}</T>
                           <T num s={12} w={700} c={colors.brand700}>{formatINR(p.price)}</T>
@@ -151,7 +151,7 @@ export function CompareScreen({ go, back, ctx }: ScreenProps) {
               {sel.map(p => (
                 <View key={p.id} style={styles.card}>
                   <Pressable onPress={() => go('propertyDetail', { p })}>
-                    <PhotoPlaceholder tag={p.id} height={84} />
+                    <PhotoPlaceholder tag={p.id} src={p.images?.[0]} height={84} />
                     <View style={styles.p8}><T s={11.5} w={700} lh={1.25} numberOfLines={2}>{p.title}</T></View>
                   </Pressable>
                   <Press onPress={() => jToggleCompare(p.id)} accessibilityLabel="Remove" style={styles.remove}><Icon name="x" size={12} /></Press>

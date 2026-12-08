@@ -45,7 +45,7 @@ export function MyEnquiriesScreen({ go, back, onNav }: ScreenProps) {
           return (
             <View key={b.id} style={styles.card}>
               <Pressable onPress={() => go('enquiryDetail', { p })} style={styles.cardTop}>
-                <PhotoPlaceholder tag={p.id} style={styles.thumb64} />
+                <PhotoPlaceholder tag={p.id} src={p.images?.[0]} style={styles.thumb64} />
                 <View style={styles.flex1}>
                   <View style={styles.titleRow}>
                     <T s={13.5} w={700} truncate style={styles.flex1}>{p.title}</T>
@@ -155,11 +155,11 @@ export function MyDealsScreen({ go, back, onNav }: ScreenProps) {
   const [tab, setTab] = useState('active');
   const buys: DealItem[] = s.buys.filter(b => !b.cancelled && buyStage(b) >= 3).map(b => {
     const p = jFind(b.pid), st = buyStage(b), done = st >= 9;
-    return p ? { id: b.id, role: 'Buying' as const, title: p.title, price: p.price, photo: p.id, done, stage: done ? 'Completed' : BUY_STAGES[st][1], pct: Math.round((Math.min(st, 9) / 9) * 100), open: () => go('enquiryDetail', { p }) } : null;
+    return p ? { id: b.id, role: 'Buying' as const, title: p.title, price: p.price, photo: p.images?.[0] || p.id, done, stage: done ? 'Completed' : BUY_STAGES[st][1], pct: Math.round((Math.min(st, 9) / 9) * 100), open: () => go('enquiryDetail', { p }) } : null;
   }).filter(Boolean) as DealItem[];
   const sells: DealItem[] = s.listings.filter(l => !l.rejected && sellStage(l) >= 8).map(l => {
     const st = sellStage(l), done = st >= 12;
-    return { id: l.id, role: 'Selling' as const, title: l.title, price: l.price, photo: l.pid || l.photo, done, stage: done ? 'Sold' : SELL_STAGES[st][1], pct: Math.round((Math.min(st, 12) / 12) * 100), open: () => go('listingDetail', { lid: l.id }) };
+    return { id: l.id, role: 'Selling' as const, title: l.title, price: l.price, photo: l.photo || l.pid || l.id, done, stage: done ? 'Sold' : SELL_STAGES[st][1], pct: Math.round((Math.min(st, 12) / 12) * 100), open: () => go('listingDetail', { lid: l.id }) };
   });
   const all = [...buys, ...sells];
   const list = all.filter(d => tab === 'all' || (tab === 'completed' ? d.done : !d.done));

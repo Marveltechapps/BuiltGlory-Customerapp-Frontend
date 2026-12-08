@@ -22,6 +22,9 @@ import { colors, elev, ring } from '../../theme';
 import * as geoService from '../../services/geo.service';
 import { errorMessage } from '../../utils/errorMessage';
 
+/** Types the Sell picker leaves out: the design shows Organic when buying only. */
+const SELL_EXCLUDED = ['organic'];
+
 /** SL-03 What would you like to sell? */
 export function SellTypeScreen({ go, back }: ScreenProps) {
   return (
@@ -35,7 +38,7 @@ export function SellTypeScreen({ go, back }: ScreenProps) {
         <T display s={22} w={700}>What Would You Like to Sell?</T>
         <T s={14} c={colors.ink500} style={styles.mt4}>Select property type to get started</T>
       </View>
-      <PropertyTypeGrid onSelect={type => { sdSet({ type }); go('sellIntent', { type }); }} />
+      <PropertyTypeGrid exclude={SELL_EXCLUDED} onSelect={type => { sdSet({ type }); go('sellIntent', { type }); }} />
       <View style={styles.section}>
         <T display s={14} w={600} style={styles.mb8}>Need Help?</T>
         <View style={styles.helpCard}>

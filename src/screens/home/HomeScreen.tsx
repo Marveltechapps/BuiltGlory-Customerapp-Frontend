@@ -7,7 +7,7 @@ import { Icon } from '../../components/icons/Icon';
 import { BottomNav } from '../../components/layout/BottomNav';
 import { Grid } from '../../components/layout/Grid';
 import { Screen } from '../../components/layout/Screen';
-import { OG, ZoomPhoto } from '../../components/OrganicParts';
+import { OG, OrganicPitch, ZoomPhoto } from '../../components/OrganicParts';
 import { PropertyCard } from '../../components/PropertyCard';
 import { CatTile } from '../../components/PropertyTypeGrid';
 import { buzz, Press } from '../../components/ui/Press';
@@ -15,7 +15,7 @@ import { T } from '../../components/ui/T';
 import { PROPERTY_TYPES } from '../../config/sampleData';
 import { useAuth } from '../../context/AuthContext';
 import { BF_DEFAULT, openBuyType, searchBuy, setBF } from '../../context/journeyStore';
-import { coachViews, measureCoachTarget, useCoachOpen, type CoachKey } from '../../lib/coachTargets';
+import { coachViews, measureCoachTarget, setCoachScroller, useCoachOpen, type CoachKey } from '../../lib/coachTargets';
 import { useReduceMotion } from '../../lib/useReduceMotion';
 import type { ScreenProps } from '../../navigation/types';
 import * as notifications from '../../services/notifications.service';
@@ -27,9 +27,14 @@ import { HERO_POSTER, photoFor } from '../../utils/photos';
 import { cacheProperties } from '../../utils/propertyCache';
 
 const HOME_LOCALITIES = ['Adyar', 'Velachery', 'OMR', 'ECR', 'Anna Nagar'];
-/** Banner height in the design (its 375×812 frame has a 44px status bar; both slides share it). */
-const HERO_H = 552;
-const SLIDES = ['Buy and sell', 'Organic homes'];
+/** Banner height on a 375×812 frame with a 44px status bar; both slides share it, and it grows if the organic text needs more. */
+const HERO_H = 680;
+/** Space the slides leave for the brand row above them and the dots below. */
+const SLIDE_TOP = 56;
+const SLIDE_BOTTOM = 44;
+const ORGANIC = 0;
+const BUY_SELL = 1;
+const SLIDES = ['Organic homes', 'Buy and sell'];
 const ORGANIC_FEATURES: [string, string][] = [['wind', 'Clean air'], ['droplet', 'Pure water'], ['sun', 'Natural light'], ['flower-2', 'Calm spaces']];
 const SWAP = Easing.bezier(0.4, 0, 0.2, 1);
 
@@ -59,7 +64,7 @@ function LiveBell({ live }: { live: boolean }) {
 }
 
 /**
- * H-01 Home (web parity): 2-slide hero (photo + search + locality chips · Organic) · entry shortcuts ·
+ * H-01 Home (web parity): 2-slide hero (Organic · photo + search + locality chips) · entry shortcuts ·
  * photo categories · property grids · Buy / Sell / NRI tiles.
  */
 export function HomeScreen({ go, fav, toggleFav, onNav, guest, signIn }: ScreenProps) {
@@ -70,13 +75,16 @@ export function HomeScreen({ go, fav, toggleFav, onNav, guest, signIn }: ScreenP
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState('');
-  const heroH = HERO_H - 44 + insets.top;
+  // The organic text is the tallest content: let the banner follow it on narrow phones and large font sizes.
+  const [organicH, setOrganicH] = useState(0);
+  const heroH = Math.max(HERO_H - 44 + insets.top, insets.top + SLIDE_TOP + organicH + SLIDE_BOTTOM);
+  const scrollRef = useRef<ScrollView>(null);
   const scrollY = useRef(new Animated.Value(0)).current;
 
   // Hero banner: crossfades every 7s and flips on a sideways swipe. Auto-play pauses while the hero
   // is touched, while the search box has focus, with Reduce Motion, in the background, and while the
-  // coach marks point at the search box.
-  const [slide, setSlide] = useState(0);
+  // coach marks are open (they point at the search box, so the banner holds the Buy & Sell slide).
+  const [slide, setSlide] = useState(ORGANIC);
   const [touching, setTouching] = useState(false);
   const [focused, setFocused] = useState(false);
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
@@ -87,7 +95,11 @@ export function HomeScreen({ go, fav, toggleFav, onNav, guest, signIn }: ScreenP
     const sub = AppState.addEventListener('change', s => setAppActive(s === 'active'));
     return () => sub.remove();
   }, []);
-  useEffect(() => { if (coachOpen) setSlide(0); }, [coachOpen]);
+  useEffect(() => { setSlide(coachOpen ? BUY_SELL : ORGANIC); }, [coachOpen]);
+  useEffect(() => {
+    setCoachScroller(y => scrollRef.current?.scrollTo({ y, animated: false }));
+    return () => setCoachScroller(null);
+  }, []);
   useEffect(() => {
     if (!autoPlay || coachOpen || !appActive) return;
     const t = setTimeout(() => setSlide(i => (i + 1) % 2), 7000);
@@ -213,9 +225,10 @@ export function HomeScreen({ go, fav, toggleFav, onNav, guest, signIn }: ScreenP
       padBottom
       bleed
       background={colors.white}
+      scrollRef={scrollRef}
       onScrollY={y => scrollY.setValue(y)}
       footer={<><HomeStatusStrip scrollY={scrollY} from={heroH - 110} /><BottomNav legacy active="home" onNav={onNav} /></>}>
-      {/* Hero: 2-slide banner, same height — 1) Buy & Sell  2) Organic */}
+      {/* Hero: 2-slide banner, same height — 1) Organic  2) Buy & Sell */}
       <View
         style={[styles.hero, { height: heroH }]}
         accessibilityLabel="Highlights"
@@ -223,11 +236,43 @@ export function HomeScreen({ go, fav, toggleFav, onNav, guest, signIn }: ScreenP
         onTouchEnd={() => setTouching(false)}
         onTouchCancel={() => setTouching(false)}
         {...swipe.panHandlers}>
-        {/* slide 1: buy & sell (the design loops a muted video here; the app shows its poster frame) */}
-        <Animated.View {...slideProps(0)}>
+        {/* slide 1: organic (the design loops a muted video on both slides; the app shows their poster frames) */}
+        <Animated.View {...slideProps(ORGANIC)}>
+          <ZoomPhoto animate={slide === ORGANIC && !reduce} />
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.organicShade]} />
+          <View pointerEvents="box-none" style={[styles.slideBody, styles.center, { top: insets.top + SLIDE_TOP }]}>
+            <View pointerEvents="box-none" onLayout={e => setOrganicH(Math.ceil(e.nativeEvent.layout.height))}>
+              <View style={styles.ogPill}>
+                <Icon name="sprout" size={14} color="#BBF7D0" />
+                <T s={12} w={700} c="#FFFFFF">Builtglory Organic</T>
+              </View>
+              <OrganicPitch />
+              <View style={styles.ogFeatures} accessibilityLabel="Organic home features">
+                {ORGANIC_FEATURES.map(([ic, t]) => (
+                  <View key={t} style={styles.ogFeature}>
+                    <Icon name={ic} size={14} color="#BBF7D0" />
+                    <T s={12.5} w={600} c="#FFFFFF">{t}</T>
+                  </View>
+                ))}
+              </View>
+              <View style={styles.ogBtns}>
+                <Press onPress={() => { buzz(); go('organic', { sub: 'all' }); }} style={styles.ogPrimary}>
+                  <T s={15} w={700} c={OG.deep}>Explore organic homes</T>
+                  <Icon name="arrow-right" size={17} color={OG.deep} />
+                </Press>
+                <Press onPress={() => { buzz(); go('callUs'); }} style={styles.ogSecondary}>
+                  <T s={15} w={700} c="#FFFFFF">Contact an expert</T>
+                </Press>
+              </View>
+            </View>
+          </View>
+        </Animated.View>
+
+        {/* slide 2: buy & sell */}
+        <Animated.View {...slideProps(BUY_SELL)}>
           <Image source={HERO_POSTER} resizeMode="cover" style={[StyleSheet.absoluteFill, styles.heroImg]} accessibilityIgnoresInvertColors />
           <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.heroShade]} />
-          <View pointerEvents="box-none" style={[styles.slideBody, styles.center, { top: insets.top + 48 }]}>
+          <View pointerEvents="box-none" style={[styles.slideBody, styles.center, { top: insets.top + SLIDE_TOP }]}>
             <T display s={30} w={800} c="#FFFFFF" lh={1.08} ls={-0.035} style={styles.textShadowLg}>Verified homes.{'\n'}Zero brokerage.</T>
             {/* Spotlight target for the coach marks */}
             <View ref={searchRef} onLayout={measure(searchRef, 'search')} collapsable={false} style={styles.search}>
@@ -252,37 +297,6 @@ export function HomeScreen({ go, fav, toggleFav, onNav, guest, signIn }: ScreenP
                 <Press key={l} onPress={() => runSearch(l)} style={styles.locChip}><T s={12.5} w={600} c="#FFFFFF">{l}</T></Press>
               ))}
             </ScrollView>
-          </View>
-        </Animated.View>
-
-        {/* slide 2: organic */}
-        <Animated.View {...slideProps(1)}>
-          <ZoomPhoto animate={slide === 1 && !reduce} />
-          <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.organicShade]} />
-          <View pointerEvents="box-none" style={[styles.slideBody, styles.end, { top: insets.top + 48 }]}>
-            <View style={styles.ogPill}>
-              <Icon name="sprout" size={14} color="#BBF7D0" />
-              <T s={12} w={700} c="#FFFFFF">Builtglory Organic</T>
-            </View>
-            <T display s={28} w={800} c="#FFFFFF" lh={1.06} ls={-0.03} style={[styles.mt10, styles.textShadowOg]} accessibilityRole="header">Organic Home.{'\n'}Physical and Mind Wellness.</T>
-            <T s={13.5} lh={1.375} c="rgba(255,255,255,0.95)" style={[styles.mt8, styles.textShadowSm]}>Earth-built homes with clean air, pure water and calm, green spaces, monitored for your family's health.</T>
-            <View style={styles.ogFeatures} accessibilityLabel="Organic home features">
-              {ORGANIC_FEATURES.map(([ic, t]) => (
-                <View key={t} style={styles.ogFeature}>
-                  <Icon name={ic} size={14} color="#BBF7D0" />
-                  <T s={12.5} w={600} c="#FFFFFF">{t}</T>
-                </View>
-              ))}
-            </View>
-            <View style={styles.ogBtns}>
-              <Press onPress={() => { buzz(); go('organic', { sub: 'all' }); }} style={styles.ogPrimary}>
-                <T s={15} w={700} c={OG.deep}>Explore organic homes</T>
-                <Icon name="arrow-right" size={17} color={OG.deep} />
-              </Press>
-              <Press onPress={() => { buzz(); go('callUs'); }} style={styles.ogSecondary}>
-                <T s={15} w={700} c="#FFFFFF">Talk to an expert</T>
-              </Press>
-            </View>
           </View>
         </Animated.View>
 
@@ -389,23 +403,19 @@ const styles = StyleSheet.create({
   px16: { paddingHorizontal: 16 },
   mt2: { marginTop: 2 },
   mt8: { marginTop: 8 },
-  mt10: { marginTop: 10 },
   textShadow: { textShadowColor: 'rgba(0,0,0,0.4)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 },
   textShadowLg: { textShadowColor: 'rgba(0,0,0,0.35)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 14 },
-  textShadowOg: { textShadowColor: 'rgba(0,0,0,0.25)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 12 },
-  textShadowSm: { textShadowColor: 'rgba(0,0,0,0.25)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 },
   strip: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30, experimental_backgroundImage: gradients.meshBrand, boxShadow: '0 6px 16px -10px rgba(11,30,70,0.6)' },
   hero: { overflow: 'hidden', backgroundColor: colors.ink900 },
   heroImg: { width: '100%', height: '100%' },
   heroShade: { experimental_backgroundImage: 'linear-gradient(180deg, rgba(0,0,0,0.35), rgba(0,0,0,0.5))' },
-  organicShade: { experimental_backgroundImage: 'linear-gradient(180deg, rgba(20,83,45,0.92) 0%, rgba(20,83,45,0.82) 38%, rgba(20,83,45,0.5) 72%, rgba(20,83,45,0) 100%)' },
-  slideBody: { position: 'absolute', left: 0, right: 0, bottom: 44, paddingHorizontal: 16 },
+  organicShade: { experimental_backgroundImage: 'linear-gradient(180deg, rgba(20,83,45,0.92) 0%, rgba(20,83,45,0.84) 55%, rgba(20,83,45,0.55) 80%, rgba(20,83,45,0.3) 100%)' },
+  slideBody: { position: 'absolute', left: 0, right: 0, bottom: SLIDE_BOTTOM, paddingHorizontal: 16 },
   center: { justifyContent: 'center' },
-  end: { justifyContent: 'flex-end' },
   ogPill: { alignSelf: 'flex-start', height: 28, paddingHorizontal: 12, borderRadius: 9999, backgroundColor: 'rgba(255,255,255,0.15)', flexDirection: 'row', alignItems: 'center', gap: 6 },
-  ogFeatures: { marginTop: 12, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  ogFeatures: { marginTop: 16, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   ogFeature: { height: 32, paddingHorizontal: 12, borderRadius: 9999, backgroundColor: 'rgba(255,255,255,0.15)', flexDirection: 'row', alignItems: 'center', gap: 6 },
-  ogBtns: { marginTop: 16, gap: 10 },
+  ogBtns: { marginTop: 20, gap: 10 },
   ogPrimary: { height: 48, borderRadius: 8, backgroundColor: colors.white, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   ogSecondary: { height: 48, borderRadius: 8, borderWidth: 2, borderColor: 'rgba(255,255,255,0.9)', backgroundColor: 'rgba(20,83,45,0.35)', alignItems: 'center', justifyContent: 'center' },
   brandRow: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10, paddingHorizontal: 16 },

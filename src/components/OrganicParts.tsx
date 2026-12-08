@@ -1,12 +1,28 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, StyleSheet, View, type ImageSourcePropType, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { colors } from '../theme';
 import { ORGANIC_HERO } from '../utils/photos';
+import { T } from './ui/T';
 
 // Shared pieces of the Organic look (OR-01 and the Home organic banner slide), from screens-organic.jsx.
 
 /** Organic palette. */
 export const OG = { deep: '#14532D', mid: '#166534', leaf: '#15803D', mint: '#DCFCE7', soft: '#F0FDF4', cream: '#FAF8F1', sand: '#EFE9D8' } as const;
+
+/** Headline and paragraph shared by the Home organic slide and the OR-01 hero (web design, 7 Dec). */
+export function OrganicPitch() {
+  return (
+    <>
+      <T display s={28} w={800} c={colors.white} lh={1.18} ls={-0.025} style={[styles.pitchTitle, styles.shadowLg]} accessibilityRole="header">
+        Choose Organic Home.{'\n'}Happy & Healthy Living.{'\n'}<T c="#BBF7D0">Physical Wellness & Mind Wellness.</T>
+      </T>
+      <T s={14} w={500} lh={1.6} c={colors.white} style={[styles.pitchBody, styles.shadowSm]}>
+        Today's world is increasingly surrounded by chemicals, toxins, and artificial products, affecting our physical and mental well-being. It's time for a change. <T w={700} c={OG.deep} style={styles.mark}>We Builtglory bring all homes into organic living</T>, creating a healthier environment for every family.
+      </T>
+    </>
+  );
+}
 
 /** Leaf silhouette with a light midrib. */
 export function LeafShape({ size, color, opacity = 1, flip, style }: { size: number; color: string; opacity?: number; flip?: boolean; style?: StyleProp<ViewStyle> }) {
@@ -103,6 +119,11 @@ export function PulseDot({ animate }: { animate: boolean }) {
 }
 
 const styles = StyleSheet.create({
+  pitchTitle: { marginTop: 14 },
+  pitchBody: { marginTop: 14 },
+  shadowLg: { textShadowColor: 'rgba(0,0,0,0.3)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 12 },
+  shadowSm: { textShadowColor: 'rgba(0,0,0,0.35)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 8 },
+  mark: { backgroundColor: '#FDE68A', textShadowColor: 'transparent', textShadowRadius: 0 },
   abs: { position: 'absolute' },
   flipX: { transform: [{ scaleX: -1 }] },
   clip: { overflow: 'hidden' },

@@ -20,6 +20,8 @@ export interface BtnProps {
   full?: boolean;
   /** flex: 1 inside a row (dock bars). */
   flex?: boolean;
+  /** Less side padding, for rows that are tight on small phones. */
+  compact?: boolean;
   style?: StyleProp<ViewStyle>;
   /** Override the label/icon colour. */
   color?: string;
@@ -38,7 +40,7 @@ const fg: Record<BtnVariant, string> = {
 interface Ripple { id: number; x: number; y: number; d: number; v: Animated.Value }
 
 /** The design's Btn (web parity): flat colours, 8px corners, no glow; ripple and press scale. Outline is a blue outline. */
-export function Btn({ children, variant = 'primary', size = 'md', icon, iconRight, onPress, disabled, full, flex, style, color, accessibilityLabel }: BtnProps) {
+export function Btn({ children, variant = 'primary', size = 'md', icon, iconRight, onPress, disabled, full, flex, compact, style, color, accessibilityLabel }: BtnProps) {
   const scale = useRef(new Animated.Value(1)).current;
   const [ripples, setRipples] = useState<Ripple[]>([]);
   const box = useRef({ w: 0, h: 0 });
@@ -67,7 +69,7 @@ export function Btn({ children, variant = 'primary', size = 'md', icon, iconRigh
       style={[full ? styles.full : flex ? styles.flex : styles.inline, style]}>
       <Animated.View
         onLayout={e => { box.current = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }; }}
-        style={[styles.base, sizes[size], variants[variant], disabled && styles.disabled, { transform: [{ scale }] }]}>
+        style={[styles.base, sizes[size], variants[variant], compact && styles.compact, disabled && styles.disabled, { transform: [{ scale }] }]}>
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.clip]}>
           {ripples.map(r => (
             <Animated.View
@@ -105,6 +107,7 @@ const styles = StyleSheet.create({
     gap: 8,
     borderRadius: 8,
   },
+  compact: { paddingHorizontal: 8, gap: 6 },
   clip: { borderRadius: 8, overflow: 'hidden' },
   label: { flexShrink: 1 },
   disabled: { opacity: 0.45 },

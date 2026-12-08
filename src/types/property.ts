@@ -1,6 +1,6 @@
 export type PropertyKind = 'apartment' | 'villa' | 'plot' | 'commercial' | string;
 
-export type NearbyPlace = { label?: string; name?: string; km?: string | number; distanceKm?: number; icon?: string };
+export type NearbyPlace = { label?: string; name?: string; km?: string | number; type?: string; distance?: string; distanceKm?: number | null; icon?: string };
 export type PropertyStatus = 'available' | 'sold' | 'upcoming' | string;
 export interface PropertyQuery {
   page?: number;
@@ -65,6 +65,7 @@ export interface Property {
   parking?: number;
   totalFloors?: number;
   highlights?: string[];
+  nearbyPlaces?: NearbyPlace[];
   /** Time-bound offer: badge label, and an offer price shown with the old price struck through. */
   offer?: PropertyOffer;
 }
