@@ -21,14 +21,15 @@ import { T } from '../../components/ui/T';
 import { Toast } from '../../components/ui/Toast';
 import { useAuth } from '../../context/AuthContext';
 import { saveDraft } from '../../context/draftStore';
-import { jFind, jSetListingStage, jUpsertListing, sellStage, useJ, type ListingRecord } from '../../context/journeyStore';
-import { BASE_OFFER, jAgree, jCounter, listingFromCtx, negoOf } from '../../context/sellStore';
+import { jFind, jUpsertListing, sellStage, useJ, type ListingRecord } from '../../context/journeyStore';
+import { BASE_OFFER, jAgree, jCounter, listingFromCtx } from '../../context/sellStore';
 import type { Ctx, ScreenName, ScreenProps } from '../../navigation/types';
 import * as documents from '../../services/documents.service';
 import * as meService from '../../services/me.service';
 import { getMySellRequest, updateMySellRequest } from '../../services/sellRequest.service';
 import * as sellRequests from '../../services/sellRequests.service';
 import type { SellActivityApi } from '../../services/sellRequests.service';
+import { onRecordChange } from '../../services/socket.service';
 import { colors, elev, gradients, type } from '../../theme';
 import { formatDateShort } from '../../utils/dates';
 import { errorMessage } from '../../utils/errorMessage';
@@ -46,20 +47,23 @@ function useSellActivity(sellRequestId: string) {
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(!!sellRequestId);
   useEffect(() => {
-    if (!sellRequestId) return;
+    if (!sellRequestId) return undefined;
     let cancelled = false;
     setLoading(true);
-    sellRequests.getSellRequestActivity(sellRequestId)
+    const load = () => sellRequests.getSellRequestActivity(sellRequestId)
       .then(data => {
         if (cancelled) return;
         setActivity(data);
+        setErr('');
         if (data.sellRequest) {
           jUpsertListing(listingRecordFromSellRequest(data.sellRequest, data));
         }
       })
       .catch(e => { if (!cancelled) setErr(errorMessage(e)); })
       .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
+    load();
+    const off = onRecordChange('sell_request', sellRequestId, load);
+    return () => { cancelled = true; off(); };
   }, [sellRequestId]);
   return { activity, err, loading, setActivity };
 }
@@ -392,8 +396,9 @@ function OfferView(props: ScreenProps) {
   const { go, back, ctx } = props;
   const l = listingFromCtx(ctx);
   const sellRequestId = sellIdFrom(props, l);
-  const { activity, err } = useSellActivity(sellRequestId);
-  const offer = (activity?.offer || {}) as { amount?: number; expiresAt?: string };
+  const { activity, err, loading } = useSellActivity(sellRequestId);
+  const offer = activity?.offer || {};
+  const actionable = Boolean(offer.actionable);
   const title = activity?.sellRequest?.propertyTitle || l?.title || 'Your property';
   const amount = Number(offer.amount || l?.offer || BASE_OFFER);
   const amountL = amount / 1e5;
@@ -408,7 +413,7 @@ function OfferView(props: ScreenProps) {
   const hh = Math.floor(secs / 3600);
   return (
     <Screen
-      footer={
+      footer={actionable ? (
         <BottomBar style={styles.row8}>
           <Btn variant="outline" flex onPress={() => go('acceptNegotiate', { mode: 'negotiate', lid: sellRequestId, sellRequestId })}>Negotiate</Btn>
           <Press onPress={() => { buzz(); go('acceptNegotiate', { mode: 'accept', lid: sellRequestId, sellRequestId }); }} style={styles.acceptBtn}>
@@ -416,7 +421,11 @@ function OfferView(props: ScreenProps) {
             <T s={15} w={700} c="#FFFFFF">Accept Offer</T>
           </Press>
         </BottomBar>
-      }>
+      ) : loading ? null : (
+        <BottomBar>
+          <Btn full variant="outline" onPress={() => go('negotiationStatus', { lid: sellRequestId, sellRequestId })}>View negotiation status</Btn>
+        </BottomBar>
+      )}>
       <TopBar onBack={back} title="Builtglory Offer" sub={title} />
       <View style={styles.body}>
         {err ? <T s={12} c={colors.rose600} style={styles.mb8}>{err}</T> : null}
@@ -456,8 +465,10 @@ function AcceptNegotiateView(props: ScreenProps) {
   const { go, back, ctx } = props;
   const l = listingFromCtx(ctx);
   const sellRequestId = sellIdFrom(props, l);
-  const { activity } = useSellActivity(sellRequestId);
-  const offerAmount = Number((activity?.offer as { amount?: number } | undefined)?.amount || l?.offer || BASE_OFFER);
+  const { activity, loading } = useSellActivity(sellRequestId);
+  const offerAmount = Number(activity?.offer?.amount || l?.offer || BASE_OFFER);
+  const offerId = activity?.offer?.offerId || undefined;
+  const closedOffer = !loading && !!activity && !activity.offer?.actionable;
   const mode: string = ctx?.mode || 'negotiate';
   const [counter, setCounter] = useState('');
   const [notes, setNotes] = useState('');
@@ -471,7 +482,7 @@ function AcceptNegotiateView(props: ScreenProps) {
     setBusy(true);
     setErr('');
     try {
-      await sellRequests.decideOffer(sellRequestId, { decision: 'accepted' });
+      await sellRequests.decideOffer(sellRequestId, { decision: 'accepted', ...(offerId ? { offerId } : {}) });
       jAgree(l?.id || sellRequestId, offerAmount);
       go('offerAccepted', { lid: sellRequestId, sellRequestId });
     } catch (e) {
@@ -491,6 +502,7 @@ function AcceptNegotiateView(props: ScreenProps) {
         decision: 'countered',
         counterAmount: Number(counter),
         notes: notes.trim() || undefined,
+        ...(offerId ? { offerId } : {}),
       });
       jCounter(l?.id || sellRequestId, Number(counter), notes.trim());
       buzz();
@@ -501,6 +513,10 @@ function AcceptNegotiateView(props: ScreenProps) {
       setBusy(false);
     }
   };
+
+  if (closedOffer) {
+    return <JourneyLock back={back} title="Builtglory Offer" body="This offer is no longer open. It was already answered, replaced or has expired." action={() => go('negotiationStatus', { lid: sellRequestId, sellRequestId })} label="View negotiation status" />;
+  }
 
   if (mode === 'accept') {
     return (
@@ -554,10 +570,9 @@ export function AcceptNegotiateScreen(props: ScreenProps) {
   return (
     <SellGate props={props} min={6} lockBody="An offer is made once verification and valuation are complete."
       onGo={(k, l, c) => {
-        // Local stage updates; AcceptNegotiateView performs API calls before navigating when possible.
-        if (k === 'dealConfirmed') { jAgree(l.id, (l.nego ? negoOf(l).cur.amount : null) || BASE_OFFER); return 'offerAccepted'; }
+        // AcceptNegotiateView records the decision through the API before navigating.
+        if (k === 'dealConfirmed') return 'offerAccepted';
         if (k === 'negotiationStatus' && c.counter) jCounter(l.id, c.counter, c.note);
-        if (k === 'offer') jSetListingStage(l.id, 7, c.counter ? { counter: c.counter } : {});
       }}
       render={p => <AcceptNegotiateView {...p} />} />
   );
@@ -598,8 +613,7 @@ function DealConfirmedView(props: ScreenProps) {
         },
       });
       await refreshProfile();
-      if (l?.id) jSetListingStage(l.id, 10);
-      go('paymentSchedule', { lid: sellRequestId, sellRequestId });
+      go('listingDetail', { lid: sellRequestId, sellRequestId });
     } catch (e) {
       setErr(errorMessage(e));
     } finally {
@@ -655,7 +669,7 @@ function DealConfirmedView(props: ScreenProps) {
 }
 
 export function DealConfirmedScreen(props: ScreenProps) {
-  return <SellGate props={props} min={8} lockBody="Accept the offer first to confirm the deal." onGo={(k, l) => { if (k === 'paymentSchedule') jSetListingStage(l.id, 10); }} render={p => <DealConfirmedView {...p} />} />;
+  return <SellGate props={props} min={8} lockBody="Builtglory confirms the deal after you accept its offer. You'll be notified here." render={p => <DealConfirmedView {...p} />} />;
 }
 
 // ─── SL-15 Payment schedule ──────────────────────────────────
@@ -674,8 +688,7 @@ function PaymentScheduleView(props: ScreenProps) {
     setActionErr('');
     try {
       await sellRequests.confirmPayoutSchedule(sellRequestId);
-      if (l?.id) jSetListingStage(l.id, 11);
-      go('sellRegistration', { lid: sellRequestId, sellRequestId });
+      go('listingDetail', { lid: sellRequestId, sellRequestId });
     } catch (e) {
       setActionErr(errorMessage(e));
     } finally {
@@ -718,7 +731,7 @@ function PaymentScheduleView(props: ScreenProps) {
 }
 
 export function PaymentScheduleScreen(props: ScreenProps) {
-  return <SellGate props={props} min={10} lockBody="Confirm the deal and add bank details first." onGo={(k, l) => { if (k === 'sellRegistration') jSetListingStage(l.id, 11); }} render={p => <PaymentScheduleView {...p} />} />;
+  return <SellGate props={props} min={10} lockBody="Builtglory shares the payout schedule once the deal paperwork starts." render={p => <PaymentScheduleView {...p} />} />;
 }
 
 // ─── SL-16 Registration appointment ──────────────────────────
@@ -756,8 +769,7 @@ function SellRegistrationView(props: ScreenProps) {
       await sellRequests.confirmRegistration(sellRequestId, {
         documentsReady: docs.filter(d => checks[d]),
       });
-      if (l?.id) jSetListingStage(l.id, 13);
-      go('dealComplete', { lid: sellRequestId, sellRequestId });
+      go('listingDetail', { lid: sellRequestId, sellRequestId });
     } catch (e) {
       setActionErr(errorMessage(e));
     } finally {
@@ -817,7 +829,7 @@ function SellRegistrationView(props: ScreenProps) {
 }
 
 export function SellRegistrationScreen(props: ScreenProps) {
-  return <SellGate props={props} min={11} lockBody="Confirm the payment schedule first." onGo={(k, l) => { if (k === 'dealComplete') jSetListingStage(l.id, 13); }} render={p => <SellRegistrationView {...p} />} />;
+  return <SellGate props={props} min={11} lockBody="Builtglory shares the registration appointment once it is booked." render={p => <SellRegistrationView {...p} />} />;
 }
 
 // ─── SL-17 Deal complete ─────────────────────────────────────

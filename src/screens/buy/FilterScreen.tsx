@@ -9,7 +9,7 @@ import { Btn } from '../../components/ui/Btn';
 import { buzz, Press } from '../../components/ui/Press';
 import { T } from '../../components/ui/T';
 import { Toast } from '../../components/ui/Toast';
-import { PROPERTY_TYPES } from '../../config/sampleData';
+import { PROPERTY_TYPES } from '../../config/catalog';
 import { BF_DEFAULT, bfCount, getBF, isSeniorFriendly, setBF, type BuyFilters } from '../../context/journeyStore';
 import type { ScreenProps } from '../../navigation/types';
 import * as properties from '../../services/properties.service';
@@ -102,7 +102,7 @@ export function FilterScreen({ go, back, ctx, guest }: ScreenProps) {
             ) : <Icon name="search" size={17} color="#334155" />}
           </View>
         </View>
-        {(['price', 'beds', 'type', 'more', 'sort'] as const).map(id => <BFSection key={id} id={id} f={f} setF={setF} />)}
+        {(['beds', 'type', 'more', 'sort'] as const).map(id => <BFSection key={id} id={id} f={f} setF={setF} />)}
       </View>
     </Screen>
   );

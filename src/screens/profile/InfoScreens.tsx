@@ -10,7 +10,6 @@ import { Btn } from '../../components/ui/Btn';
 import { FadeIn } from '../../components/ui/Motion';
 import { buzz, Press } from '../../components/ui/Press';
 import { T } from '../../components/ui/T';
-import { FAQS } from '../../config/sampleData';
 import type { ScreenName, ScreenProps } from '../../navigation/types';
 import * as content from '../../services/content.service';
 import * as feedbackService from '../../services/feedback.service';
@@ -154,10 +153,10 @@ export function NewsInsightsScreen({ back, go }: ScreenProps) {
   );
 }
 
-const SECTIONS: { icon: string; title: string; sub: string; target?: ScreenName }[] = [
-  { icon: 'building-2', title: 'About Builtglory', sub: "India's verified real estate marketplace" },
-  { icon: 'shield', title: 'Privacy Policy', sub: 'How we use and protect your data' },
-  { icon: 'file-text', title: 'Terms of Service', sub: 'User agreement and marketplace rules', target: 'termsOfUse' },
+const SECTIONS: { icon: string; title: string; sub: string; target?: ScreenName; slug?: string }[] = [
+  { icon: 'building-2', title: 'About Builtglory', sub: "India's verified real estate marketplace", target: 'aboutUs' },
+  { icon: 'shield', title: 'Privacy Policy', sub: 'How we use and protect your data', target: 'termsOfUse', slug: 'privacy-policy' },
+  { icon: 'file-text', title: 'Terms of Use', sub: 'User agreement and marketplace rules', target: 'termsOfUse' },
   { icon: 'help-circle', title: 'App Permissions', sub: 'Camera, location, notifications' },
   { icon: 'star', title: 'Rate the App', sub: 'Share your experience on the App Store' },
   { icon: 'share-2', title: 'Share Builtglory', sub: 'Invite friends and earn referral credits' },
@@ -178,7 +177,7 @@ export function GeneralInfoScreen({ back, go }: ScreenProps) {
         </View>
         <View style={styles.group}>
           {SECTIONS.map((s, i) => (
-            <Pressable key={s.title} onPress={() => s.target && go(s.target)} style={({ pressed }) => [styles.row, i > 0 && styles.divider, pressed && { backgroundColor: colors.ink50 }]}>
+            <Pressable key={s.title} onPress={() => s.target && go(s.target, s.slug ? { slug: s.slug } : undefined)} style={({ pressed }) => [styles.row, i > 0 && styles.divider, pressed && { backgroundColor: colors.ink50 }]}>
               <View style={styles.rowIcon}><Icon name={s.icon} size={18} color="#64748B" /></View>
               <View style={styles.flex1}>
                 <T s={14} w={600}>{s.title}</T>
@@ -209,11 +208,11 @@ export function HelpFeedbackScreen({ back, go }: ScreenProps) {
       .then(res => {
         if (!cancelled) {
           const fromApi = res.items.map(i => ({ q: i.title, a: i.body || i.excerpt || '' })).filter(f => f.q);
-          setFaqs(fromApi.length ? fromApi : FAQS.map(f => ({ q: f.q, a: f.a })));
+          setFaqs(fromApi);
         }
       })
       .catch(() => {
-        if (!cancelled) setFaqs(FAQS.map(f => ({ q: f.q, a: f.a })));
+        if (!cancelled) setFaqs([]);
       });
     return () => { cancelled = true; };
   }, []);

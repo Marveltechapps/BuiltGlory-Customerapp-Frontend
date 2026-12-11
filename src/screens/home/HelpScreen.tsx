@@ -10,7 +10,6 @@ import { FadeIn } from '../../components/ui/Motion';
 import { Sheet } from '../../components/ui/Sheet';
 import { T } from '../../components/ui/T';
 import { Toast } from '../../components/ui/Toast';
-import { FAQS } from '../../config/sampleData';
 import { useAuth } from '../../context/AuthContext';
 import type { ScreenProps } from '../../navigation/types';
 import * as callbacks from '../../services/callbacks.service';
@@ -48,11 +47,11 @@ export function HelpScreen({ back, go }: ScreenProps) {
         const fromApi = (res.items || [])
           .map(item => ({ q: item.title || '', a: item.body || item.excerpt || '' }))
           .filter(f => f.q);
-        setFaqs(fromApi.length ? fromApi : FAQS.map(f => ({ q: f.q, a: f.a })));
+        setFaqs(fromApi);
       })
       .catch(err => {
         if (ac.signal.aborted) return;
-        setFaqs(FAQS.map(f => ({ q: f.q, a: f.a })));
+        setFaqs([]);
         showToast(errorMessage(err));
       })
       .finally(() => {

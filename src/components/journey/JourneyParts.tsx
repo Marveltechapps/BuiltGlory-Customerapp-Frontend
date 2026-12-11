@@ -3,7 +3,6 @@ import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 're
 import { colors, elev, ring } from '../../theme';
 import type { Property } from '../../types/property';
 import { formatDayTime } from '../../utils/dates';
-import { formatINR } from '../../utils/format';
 import { Icon } from '../icons/Icon';
 import { EmptyState } from '../ui/EmptyState';
 import { Btn } from '../ui/Btn';
@@ -95,14 +94,13 @@ export function JourneyLock({ back, title, body, action, label }: { back: () => 
 }
 
 /** Small property summary row. */
-export function PropMini({ p, right }: { p: Pick<Property, 'id' | 'title' | 'location' | 'city' | 'price'> & { images?: string[] }; right?: React.ReactNode }) {
+export function PropMini({ p, right }: { p: Pick<Property, 'id' | 'title' | 'location' | 'city'> & { images?: string[] }; right?: React.ReactNode }) {
   return (
     <View style={styles.mini}>
       <PhotoPlaceholder tag={p.id} src={p.images?.[0]} style={styles.miniImg} />
       <View style={styles.flex1}>
         <T s={13.5} w={700} truncate>{p.title}</T>
         <T s={11.5} c={colors.ink500} truncate>{p.location}, {p.city}</T>
-        <T num s={13} w={800} c={colors.brand700} style={styles.mt2}>{formatINR(p.price)}</T>
       </View>
       {right}
     </View>

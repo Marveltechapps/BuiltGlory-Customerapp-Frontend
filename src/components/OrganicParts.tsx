@@ -10,16 +10,18 @@ import { T } from './ui/T';
 /** Organic palette. */
 export const OG = { deep: '#14532D', mid: '#166534', leaf: '#15803D', mint: '#DCFCE7', soft: '#F0FDF4', cream: '#FAF8F1', sand: '#EFE9D8' } as const;
 
-/** Headline and paragraph shared by the Home organic slide and the OR-01 hero (web design, 7 Dec). */
-export function OrganicPitch() {
+/** Headline and paragraph shared by the Home organic slide and the OR-01 hero (web design, 7 Dec). `compact` keeps only a smaller headline. */
+export function OrganicPitch({ compact }: { compact?: boolean }) {
   return (
     <>
-      <T display s={28} w={800} c={colors.white} lh={1.18} ls={-0.025} style={[styles.pitchTitle, styles.shadowLg]} accessibilityRole="header">
+      <T display s={compact ? 23 : 28} w={800} c={colors.white} lh={1.18} ls={-0.025} style={[compact ? styles.pitchTitleCompact : styles.pitchTitle, styles.shadowLg]} accessibilityRole="header">
         Choose Organic Home.{'\n'}Happy & Healthy Living.{'\n'}<T c="#BBF7D0">Physical Wellness & Mind Wellness.</T>
       </T>
-      <T s={14} w={500} lh={1.6} c={colors.white} style={[styles.pitchBody, styles.shadowSm]}>
-        Today's world is increasingly surrounded by chemicals, toxins, and artificial products, affecting our physical and mental well-being. It's time for a change. <T w={700} c={OG.deep} style={styles.mark}>We Builtglory bring all homes into organic living</T>, creating a healthier environment for every family.
-      </T>
+      {!compact && (
+        <T s={14} w={500} lh={1.6} c={colors.white} style={[styles.pitchBody, styles.shadowSm]}>
+          Today's world is increasingly surrounded by chemicals, toxins, and artificial products, affecting our physical and mental well-being. It's time for a change. <T w={700} c={OG.deep} style={styles.mark}>We Builtglory bring all homes into organic living</T>, creating a healthier environment for every family.
+        </T>
+      )}
     </>
   );
 }
@@ -120,6 +122,7 @@ export function PulseDot({ animate }: { animate: boolean }) {
 
 const styles = StyleSheet.create({
   pitchTitle: { marginTop: 14 },
+  pitchTitleCompact: { marginTop: 10 },
   pitchBody: { marginTop: 14 },
   shadowLg: { textShadowColor: 'rgba(0,0,0,0.3)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 12 },
   shadowSm: { textShadowColor: 'rgba(0,0,0,0.35)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 8 },

@@ -77,7 +77,7 @@ export function GuestProfileScreen({ go, onNav, signIn }: ScreenProps) {
         <Card style={styles.cardRow}>
           <View style={styles.flex1}>
             <T s={14} w={700}>Create your free account</T>
-            <T s={11.5} c={colors.ink500} style={styles.mt2}>Your browsing stays where you left it.</T>
+            <T s={11.5} c={colors.ink500} style={styles.mt2}>After you sign in, Home opens.</T>
           </View>
           <Btn size="sm" onPress={() => signIn()}>Sign in</Btn>
         </Card>
@@ -93,6 +93,7 @@ export function GuestProfileScreen({ go, onNav, signIn }: ScreenProps) {
           <Row icon="circle-help" label="Help & FAQs" onPress={() => go('helpFaqs')} />
           <Row icon="info" iconTone="ink" label="About Us" onPress={() => go('aboutUs')} />
           <Row icon="file-text" iconTone="ink" label="Terms of Use" onPress={() => go('termsOfUse')} />
+          <Row icon="shield" iconTone="ink" label="Privacy Policy" onPress={() => go('termsOfUse', { slug: 'privacy-policy' })} />
         </InsetGroup>
       </View>
     </Screen>

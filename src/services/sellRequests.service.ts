@@ -35,7 +35,13 @@ export type SellSpecsInput = {
   propertyAge?: string;
   facing?: string;
   furnishing?: string;
+  furnishDetails?: string;
   parking?: number;
+  parkingType?: string;
+  plotArea?: number;
+  sharePercentage?: number;
+  totalPropertyValue?: number;
+  scopeOfWork?: string;
 };
 
 export type SellWizardPayload = {
@@ -92,10 +98,22 @@ export type SellVisitRow = {
   [key: string]: unknown;
 };
 
+/** The Builtglory offer on a sell request; only an `actionable` offer can be answered. */
+export type SellOfferApi = {
+  amount?: number;
+  offerId?: string | null;
+  actionable?: boolean;
+  status?: string;
+  expiresAt?: string | null;
+  counterAmount?: number | null;
+  notes?: string | null;
+  [key: string]: unknown;
+};
+
 export type SellActivityApi = {
   sellRequest?: SellRequestApi;
   acquisition?: Record<string, unknown>;
-  offer?: Record<string, unknown>;
+  offer?: SellOfferApi | null;
   payoutSchedule?: Array<Record<string, unknown>>;
   registration?: Record<string, unknown>;
   enquiries?: SellEnquiryRow[];
@@ -191,9 +209,11 @@ export async function getSellRequestActivity(
 
 export async function decideOffer(
   sellRequestId: string,
-  body:
+  body: (
     | { decision: 'accepted' }
-    | { decision: 'countered'; counterAmount: number; notes?: string },
+    | { decision: 'rejected'; notes?: string }
+    | { decision: 'countered'; counterAmount: number; notes?: string }
+  ) & { offerId?: string },
 ): Promise<SellActivityApi | SellRequestApi> {
   const { data } = await apiRequest<SellActivityApi | SellRequestApi>(
     `/me/sell-requests/${sellRequestId}/offer-decision`,

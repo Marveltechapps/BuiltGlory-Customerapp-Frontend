@@ -22,7 +22,7 @@ export interface Navigator {
   onNav(tab: 'home' | 'buy' | 'sell' | 'profile'): void;
   /** Open the guest sign-in sheet explicitly. */
   signIn(resume?: ResumeTarget | null): void;
-  /** After OTP sign-in: Home, then the screen the user was trying to reach (if any). */
+  /** After OTP sign-in, open Home. A previous screen is not restored. */
   finishSignIn(resume?: ResumeTarget | null): void;
   stack: ScreenName[];
 }

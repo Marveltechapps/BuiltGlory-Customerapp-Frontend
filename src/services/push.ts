@@ -1,5 +1,6 @@
-import notifee, { AndroidImportance, EventType } from '@notifee/react-native';
+import notifee, { AndroidImportance, AndroidStyle, EventType, type Event as NotifeeEvent } from '@notifee/react-native';
 import {
+  AuthorizationStatus,
   deleteToken,
   getInitialNotification,
   getMessaging,
@@ -8,6 +9,7 @@ import {
   onNotificationOpenedApp,
   onTokenRefresh,
   registerDeviceForRemoteMessages,
+  requestPermission,
 } from '@react-native-firebase/messaging';
 import { PermissionsAndroid, Platform } from 'react-native';
 import { deletePushToken, putPushToken } from './me.service';
@@ -50,7 +52,12 @@ export async function ensureNotificationChannel() {
 }
 
 async function allowNotifications(): Promise<boolean> {
-  if (Platform.OS !== 'android') return true;
+  if (Platform.OS === 'ios') {
+    // iOS shows nothing until the user grants alert permission (provisional counts as quiet delivery).
+    const status = await requestPermission(getMessaging());
+    return status === AuthorizationStatus.AUTHORIZED || status === AuthorizationStatus.PROVISIONAL;
+  }
+  if (Platform.OS !== 'android') return false;
   if (Platform.Version < 33) return true;
   const result = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS, {
     title: 'Notifications',
@@ -69,6 +76,7 @@ export async function showForegroundNotification(message: RemoteMessage) {
   const data = dataOf(message);
   const title = message.notification?.title || data.title || 'Builtglory';
   const body = message.notification?.body || data.body || '';
+  const image = message.notification?.android?.imageUrl || data.image || undefined;
   await ensureNotificationChannel();
   await notifee.displayNotification({
     id: key.slice(0, 40),
@@ -77,14 +85,39 @@ export async function showForegroundNotification(message: RemoteMessage) {
     data,
     android: {
       channelId: CHANNEL_ID,
+      smallIcon: 'ic_notification',
+      color: '#1259D4',
       pressAction: { id: 'default' },
+      ...(image ? { largeIcon: image, style: { type: AndroidStyle.BIGPICTURE as const, picture: image } } : {}),
     },
+    ios: { sound: 'default', foregroundPresentationOptions: { banner: true, list: true, sound: true, badge: true } },
   });
 }
 
 async function publishToken(token: string) {
   await writeJson(STORAGE_KEYS.fcmToken, token);
-  await putPushToken({ token, platform: 'android' });
+  await putPushToken({ token, platform: Platform.OS === 'ios' ? 'ios' : 'android' });
+}
+
+/** Data of a notifee notification (one this app displayed while in the foreground). */
+function notifeeData(data: Record<string, unknown> | undefined): PushData | null {
+  if (!data) return null;
+  const out: PushData = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (typeof value === 'string') out[key] = value;
+  }
+  return out;
+}
+
+/**
+ * notifee background events (index.js): a tap on a foreground-displayed notification after the app went
+ * to the background. With the app still alive the open handler is registered and navigates now; after a
+ * kill, startPush picks the tap up from notifee.getInitialNotification instead.
+ */
+export async function onNotifeeBackgroundEvent({ type, detail }: NotifeeEvent) {
+  if (type !== EventType.PRESS) return;
+  const data = notifeeData(detail.notification?.data);
+  if (data) openPush?.(data);
 }
 
 export async function registerPushToken() {
@@ -105,11 +138,19 @@ export async function unregisterPushToken() {
       // The session may already be gone. Drop the local copy either way.
     }
   }
+  await dropLocalPushToken();
+}
+
+/**
+ * Forget this device's FCM token without calling the API (expired session: the request would 401).
+ * Deleting the native token stops delivery to it; the next sign-in registers a fresh one.
+ */
+export async function dropLocalPushToken() {
   await writeJson(STORAGE_KEYS.fcmToken, '');
   try {
     await deleteToken(getMessaging());
   } catch {
-    // A missing native token should not block logout.
+    // A missing native token should not block sign-out.
   }
 }
 
@@ -131,16 +172,17 @@ export function startPush(): () => void {
     void showForegroundNotification(message);
   });
   const unsubOpen = onNotificationOpenedApp(service, openMessage);
-  void getInitialNotification(service).then(openMessage);
+  // Cold start from an FCM tray notification (app killed) …
+  void getInitialNotification(service).then(openMessage).catch(() => undefined);
+  // … or from a notifee notification shown while the app was open, then tapped after it was killed / backgrounded.
+  void notifee.getInitialNotification().then(initial => {
+    const data = notifeeData(initial?.notification?.data);
+    if (data) openPush?.(data);
+  }).catch(() => undefined);
   const unsubNotifee = notifee.onForegroundEvent(({ type, detail }) => {
     if (type !== EventType.PRESS) return;
-    const data = detail.notification?.data;
-    if (!data) return;
-    const out: PushData = {};
-    for (const [key, value] of Object.entries(data)) {
-      if (typeof value === 'string') out[key] = value;
-    }
-    openPush?.(out);
+    const data = notifeeData(detail.notification?.data);
+    if (data) openPush?.(data);
   });
   return () => {
     unsubRefresh();

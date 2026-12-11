@@ -25,7 +25,7 @@ function apiErrorMessage(error: unknown): string {
 }
 
 /** S-03 Login / Sign up with phone number. */
-export function LoginScreen({ onNext, onGuest, ctx, back }: ScreenProps) {
+export function LoginScreen({ onNext, onGuest, ctx, back, go }: ScreenProps) {
   const [mode, setMode] = useState<Mode>((ctx?.mode as Mode) || session.authMode || 'signin');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -153,26 +153,12 @@ export function LoginScreen({ onNext, onGuest, ctx, back }: ScreenProps) {
               <T s={13.5} w={700} c={colors.ink500}>Not now, keep browsing</T>
             </Press>
           )}
-          <View style={styles.or}>
-            <View style={styles.rule} />
-            <T s={11} c={colors.ink400}>OR</T>
-            <View style={styles.rule} />
-          </View>
-          <View style={styles.social}>
-            {([['apple', 'Apple'], ['globe', 'Google']] as const).map(([ic, l]) => (
-              <Press key={l} disabled style={[styles.socialBtn, styles.socialDisabled]}>
-                <Icon name={ic} size={16} color={colors.ink400} />
-                <T s={13} w={600} c={colors.ink400}>{l}</T>
-              </Press>
-            ))}
-          </View>
-          <T s={11} c={colors.ink400} align="center" style={styles.mt8}>Apple and Google sign-in are unavailable</T>
         </View>
         <View style={styles.legal}>
           <T s={12} c={colors.ink500} lh={1.625} align="center">
             By continuing, you agree to our{' '}
-            <T c={colors.brand600} style={styles.underline}>Terms of Use</T> and{' '}
-            <T c={colors.brand600} style={styles.underline}>Privacy Policy</T>
+            <T c={colors.brand600} style={styles.underline} accessibilityRole="link" onPress={() => go('termsOfUse')}>Terms of Use</T> and{' '}
+            <T c={colors.brand600} style={styles.underline} accessibilityRole="link" onPress={() => go('termsOfUse', { slug: 'privacy-policy' })}>Privacy Policy</T>
           </T>
         </View>
       </View>
@@ -188,7 +174,6 @@ const styles = StyleSheet.create({
   mb16: { marginBottom: 16 },
   mb20: { marginBottom: 20 },
   mt6: { marginTop: 6 },
-  mt8: { marginTop: 8 },
   mt12: { marginTop: 12 },
   tabs: { flexDirection: 'row', padding: 4, marginBottom: 20, borderRadius: 12, backgroundColor: colors.ink100 },
   tabPill: { position: 'absolute', top: 4, bottom: 4, left: 4, borderRadius: 8, backgroundColor: colors.white, boxShadow: elev.e1 },
@@ -206,11 +191,6 @@ const styles = StyleSheet.create({
   ctaPressed: { backgroundColor: colors.brand700 },
   ctaOff: { backgroundColor: colors.ink100 },
   ghost: { marginTop: 12, width: '100%', height: 44, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  or: { marginVertical: 24, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  rule: { flex: 1, height: 1, backgroundColor: colors.ink200 },
-  social: { flexDirection: 'row', gap: 12 },
-  socialBtn: { flex: 1, height: 44, borderRadius: 14, borderWidth: 1, borderColor: colors.ink200, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  socialDisabled: { opacity: 0.55 },
-  legal: { paddingBottom: 24, alignItems: 'center' },
+  legal: { paddingTop: 24, paddingBottom: 24, alignItems: 'center' },
   underline: { textDecorationLine: 'underline' },
 });

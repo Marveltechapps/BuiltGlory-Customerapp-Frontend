@@ -81,6 +81,24 @@ export function joinSellRequest(
   });
 }
 
+type RecordsChanged = { refs?: { type?: string; id?: string | null }[] };
+
+/** Calls `onChange` when the API reports a change to one record (`records:changed` refs). No-op when signed out. */
+export function onRecordChange(type: string, id: string, onChange: () => void): () => void {
+  if (!id || !getAccessToken()) return () => undefined;
+  return onSocketEvent<RecordsChanged>('records:changed', payload => {
+    if (payload?.refs?.some(ref => ref.type === type && String(ref.id) === id)) onChange();
+  });
+}
+
+/** Calls `onChange` when the API reports a change to any record of these types. No-op when signed out. */
+export function onRecordTypesChange(types: string[], onChange: () => void): () => void {
+  if (!getAccessToken()) return () => undefined;
+  return onSocketEvent<RecordsChanged>('records:changed', payload => {
+    if (payload?.refs?.some(ref => ref.type && types.includes(ref.type))) onChange();
+  });
+}
+
 export function onSocketEvent<T = unknown>(
   event: string,
   handler: (payload: T) => void,

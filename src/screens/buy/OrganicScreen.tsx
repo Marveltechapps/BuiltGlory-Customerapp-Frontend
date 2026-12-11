@@ -7,7 +7,8 @@ import { EmptyGlyph } from '../../components/hero/StatusHero';
 import { Icon } from '../../components/icons/Icon';
 import { Grid } from '../../components/layout/Grid';
 import { Screen, StickyHeader } from '../../components/layout/Screen';
-import { FloatingLeaf, LeafShape, OG, OrganicPitch, PulseDot, ZoomPhoto } from '../../components/OrganicParts';
+import { HomeMonitorCard } from '../../components/HomeMonitorCard';
+import { FloatingLeaf, LeafShape, OG, OrganicPitch, ZoomPhoto } from '../../components/OrganicParts';
 import { PropertyCard, typeLabelOf } from '../../components/PropertyCard';
 import { buzz, Press } from '../../components/ui/Press';
 import { DragSheet } from '../../components/ui/Sheet';
@@ -45,29 +46,8 @@ const OG_WELLNESS: [string, string, string][] = [
   ['sparkles', 'Non-toxic cleaning', 'Natural, chemical-free cleaning for your home'],
   ['flower-2', 'Mindful corners', 'A quiet garden nook or meditation deck designed for calm'],
 ];
-// Home health monitor: sample readings (labelled as such) until real sensor data is connected.
-// [label, value, unit, spoken unit]
-const OG_AIR: [string, string, string, string][] = [['PM2.5', '12', 'µg/m³', 'micrograms per cubic metre'], ['CO₂', '620', 'ppm', 'parts per million'], ['Humidity', '55', '%', 'percent'], ['Temp', '26', '°C', 'degrees Celsius']];
-const OG_WATER: [string, string, string, string][] = [['TDS', '85', 'ppm', 'parts per million'], ['pH', '7.2', '', ''], ['Hardness', 'Low', '', '']];
-const OG_AQI_SCALE = ['#10B981', '#A3E635', '#FBBF24', '#F97316', '#E11D48'];
-
-/** Max price in lakh; the top step ("Any") does not filter. */
-const ANY_PRICE = 1000;
-const OG_PRICES: [number, string][] = [[50, '₹50 L'], [100, '₹1 Cr'], [200, '₹2 Cr'], [500, '₹5 Cr'], [ANY_PRICE, 'Any']];
 const OG_BEDS: [string, string][] = [['any', 'Any'], ['1', '1 BHK'], ['2', '2 BHK'], ['3', '3 BHK'], ['4', '4+ BHK']];
-const OG_SORTS: [string, string][] = [['relevance', 'Relevance'], ['low', 'Price (low to high)'], ['high', 'Price (high to low)'], ['area', 'Largest area']];
-
-const priceOf = (p: Property) => p.offer?.price || p.price;
-
-/** One reading tile, read as a single item ("PM2.5, 12 micrograms per cubic metre"). */
-function OgReading({ k, v, u, say }: { k: string; v: string; u: string; say: string }) {
-  return (
-    <View style={styles.reading} accessible accessibilityLabel={`${k === 'CO₂' ? 'CO2' : k}, ${v}${say ? ' ' + say : ''}`}>
-      <T s={11.5} c={colors.ink600}>{k}</T>
-      <T num s={16} w={800} lh={1.25}>{v}{u ? <T s={11} w={600} c={colors.ink600}> {u}</T> : null}</T>
-    </View>
-  );
-}
+const OG_SORTS: [string, string][] = [['relevance', 'Relevance'], ['area', 'Largest area']];
 
 /** One choice chip (44pt tall). */
 function OgChip({ on, onPress, children }: { on: boolean; onPress: () => void; children: string }) {
@@ -94,7 +74,6 @@ export function OrganicScreen({ go, back, ctx, fav, toggleFav }: ScreenProps) {
   const [sub, setSub] = useState<string>(ORGANIC_SUBS.some(s => s[0] === ctx?.sub) ? ctx.sub : 'all');
   const [q, setQ] = useState('');
   const [qFocus, setQFocus] = useState(false);
-  const [budget, setBudget] = useState(ANY_PRICE);
   const [bhk, setBhk] = useState('any');
   const [sort, setSort] = useState('relevance');
   const [sheet, setSheet] = useState(false);
@@ -137,11 +116,8 @@ export function OrganicScreen({ go, back, ctx, fav, toggleFav }: ScreenProps) {
   let list = all.filter(inOrganicTab(S[3]));
   if (term) list = list.filter(p => [p.title, p.location, p.city, typeLabelOf(p.type)].join(' ').toLowerCase().includes(term));
   if (bhk !== 'any') list = list.filter(p => (bhk === '4' ? p.bhk >= 4 : String(p.bhk) === bhk));
-  if (budget < ANY_PRICE) list = list.filter(p => priceOf(p) <= budget * 1e5);
-  if (sort === 'low') list = [...list].sort((a, c) => priceOf(a) - priceOf(c));
-  if (sort === 'high') list = [...list].sort((a, c) => priceOf(c) - priceOf(a));
   if (sort === 'area') list = [...list].sort((a, c) => c.area - a.area);
-  const nFilters = (budget < ANY_PRICE ? 1 : 0) + (bhk !== 'any' ? 1 : 0) + (sort !== 'relevance' ? 1 : 0);
+  const nFilters = (bhk !== 'any' ? 1 : 0) + (sort !== 'relevance' ? 1 : 0);
   const cities = [...new Set(list.map(p => p.city).filter(Boolean))];
 
   const pick = (k: string) => { buzz(); setSub(k); };
@@ -172,10 +148,6 @@ export function OrganicScreen({ go, back, ctx, fav, toggleFav }: ScreenProps) {
         <DragSheet title="Filters" onClose={() => setSheet(false)}>
           <ScrollView style={{ maxHeight: winH * 0.56 }} showsVerticalScrollIndicator={false} contentContainerStyle={styles.sheetBody}>
             <View>
-              <T s={13.5} w={700} style={styles.mb8}>Max price</T>
-              <View style={styles.wrap}>{OG_PRICES.map(([v, l]) => <OgChip key={v} on={budget === v} onPress={() => setBudget(v)}>{l}</OgChip>)}</View>
-            </View>
-            <View>
               <T s={13.5} w={700} style={styles.mb8}>Bedrooms</T>
               <View style={styles.wrap}>{OG_BEDS.map(([v, l]) => <OgChip key={v} on={bhk === v} onPress={() => setBhk(v)}>{l}</OgChip>)}</View>
             </View>
@@ -185,7 +157,7 @@ export function OrganicScreen({ go, back, ctx, fav, toggleFav }: ScreenProps) {
             </View>
           </ScrollView>
           <View style={styles.sheetBtns}>
-            <Press onPress={() => { setBudget(ANY_PRICE); setBhk('any'); setSort('relevance'); buzz(); }} style={styles.reset}>
+            <Press onPress={() => { setBhk('any'); setSort('relevance'); buzz(); }} style={styles.reset}>
               <T s={14} w={700}>Reset</T>
             </Press>
             <Press onPress={() => setSheet(false)} style={styles.show}>
@@ -291,45 +263,8 @@ export function OrganicScreen({ go, back, ctx, fav, toggleFav }: ScreenProps) {
         <T display s={24} w={800} lh={1.25} ls={-0.02} c={OG.deep} style={styles.mt6} accessibilityRole="header">A healthier home you can measure</T>
         <T s={13.5} lh={1.625} c={colors.ink700} style={styles.mt8}>Builtglory organic homes come with air and water monitoring, and spaces designed for clean air, daylight, rest and calm.</T>
 
-        {/* Home health monitor (sample readings) */}
-        <View style={styles.monitor}>
-          <View style={styles.rowBetween}>
-            <View style={styles.row8}>
-              <PulseDot animate={!reduce} />
-              <T s={15} w={800}>Home health monitor</T>
-            </View>
-            <View style={styles.sample}><T s={11.5} w={700} c={colors.ink600}>Sample reading</T></View>
-          </View>
-
-          <View style={[styles.box, { backgroundColor: OG.soft }]}>
-            <View style={styles.rowBetween}>
-              <View style={styles.row8}><Icon name="wind" size={18} color={OG.leaf} /><T s={14} w={700}>Indoor air</T></View>
-              <T s={13} w={800} c={OG.leaf}>Good · AQI 42</T>
-            </View>
-            <View style={styles.aqi} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-              <View style={styles.aqiBar}>{OG_AQI_SCALE.map(c => <View key={c} style={[styles.flex1, { backgroundColor: c }]} />)}</View>
-              <View style={styles.aqiMark} />
-            </View>
-            <Grid cols={2} gap={8} style={styles.mt16}>
-              {OG_AIR.map(([k, v, u, say]) => <OgReading key={k} k={k} v={v} u={u} say={say} />)}
-            </Grid>
-          </View>
-
-          <View style={[styles.box, styles.mt12, { backgroundColor: colors.sky50 }]}>
-            <View style={styles.rowBetween}>
-              <View style={styles.row8}><Icon name="droplet" size={18} color="#0369A1" /><T s={14} w={700}>Drinking water</T></View>
-              <T s={13} w={800} c="#00598A">Safe to drink</T>
-            </View>
-            <Grid cols={3} gap={8} style={styles.mt12}>
-              {OG_WATER.map(([k, v, u, say]) => <OgReading key={k} k={k} v={v} u={u} say={say} />)}
-            </Grid>
-          </View>
-
-          <View style={styles.alert}>
-            <Icon name="bell" size={14} color={OG.leaf} style={styles.mt2} />
-            <T s={12.5} lh={1.375} c={colors.ink700} style={styles.flex1}>You get an alert on your phone if any reading goes out of the healthy range.</T>
-          </View>
-        </View>
+        {/* Home health monitor: the same example reading for every user */}
+        <HomeMonitorCard reduce={reduce} />
 
         {/* Healthy-home features */}
         <View style={styles.features}>
@@ -404,7 +339,7 @@ export function OrganicScreen({ go, back, ctx, fav, toggleFav }: ScreenProps) {
             <View style={styles.empty}>
               <Icon name="sprout" size={30} color={OG.leaf} />
               <T s={15} w={700} align="center" style={styles.mt12}>No listings here yet</T>
-              <T s={13} c={colors.ink700} align="center" style={styles.mt4}>Try another category, a wider budget or fewer filters.</T>
+              <T s={13} c={colors.ink700} align="center" style={styles.mt4}>Try another category or fewer filters.</T>
             </View>
           ) : (
             list.map(p => <PropertyCard key={p.id} p={p} fav={fav.has(p.id)} onFav={() => toggleFav(p.id)} onPress={() => go('propertyDetail', { p })} />)
@@ -481,14 +416,6 @@ const styles = StyleSheet.create({
   mintDot: { width: 40, height: 40, borderRadius: 9999, backgroundColor: OG.mint, alignItems: 'center', justifyContent: 'center' },
 
   wellness: { paddingHorizontal: 16, paddingTop: 36 },
-  monitor: { marginTop: 20, borderRadius: 24, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.ink200, padding: 16, boxShadow: '0 14px 40px -12px rgba(20,83,45,0.35)' },
-  sample: { backgroundColor: colors.ink100, borderRadius: 9999, paddingHorizontal: 10, paddingVertical: 4 },
-  box: { marginTop: 16, borderRadius: 16, padding: 14 },
-  aqi: { marginTop: 14 },
-  aqiBar: { height: 8, borderRadius: 9999, overflow: 'hidden', flexDirection: 'row' },
-  aqiMark: { position: 'absolute', top: -6, left: '17%', marginLeft: -2, width: 4, height: 20, borderRadius: 4, backgroundColor: colors.ink900 },
-  reading: { flex: 1, borderRadius: 12, backgroundColor: colors.white, padding: 10, minHeight: 56 },
-  alert: { marginTop: 14, flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   features: { marginTop: 24, gap: 16 },
   feature: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
 

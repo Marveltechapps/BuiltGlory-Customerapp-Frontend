@@ -15,7 +15,7 @@ import * as properties from '../../services/properties.service';
 import { colors } from '../../theme';
 import type { Property } from '../../types/property';
 import { errorMessage } from '../../utils/errorMessage';
-import { formatINR, pad2 } from '../../utils/format';
+import { pad2 } from '../../utils/format';
 import { cacheProperties } from '../../utils/propertyCache';
 import { useToast } from '../../utils/useToast';
 
@@ -97,7 +97,6 @@ export function UpcomingListScreen({ go, back, fav, toggleFav }: ScreenProps) {
               <View style={styles.p12}>
                 <View style={styles.titleRow}>
                   <T display s={15} w={600} style={styles.flex1}>{p.title}</T>
-                  <T s={14} w={700} c={colors.brand600}>{formatINR(p.price)}</T>
                 </View>
                 <View style={styles.loc}>
                   <Icon name="map-pin" size={12} color={colors.ink500} />

@@ -12,7 +12,7 @@ import { useResource } from '../../lib/useResource';
 import { useNav } from '../../navigation/NavContext';
 import { listProperties } from '../../services/property.service';
 import { tw } from '../../theme';
-import { formatINR, toDate } from '../../utils/format';
+import { toDate } from '../../utils/format';
 
 const DAY = 86400000;
 
@@ -101,7 +101,7 @@ export function SellTypeScreen() {
                         height={72}
                       />
                       <View style={styles.soldBody}>
-                        <T style={styles.soldPrice}>{formatINR(p.price)}</T>
+                        <T style={styles.soldTitle} numberOfLines={1}>{p.title}</T>
                         <T style={styles.soldDays}>
                           {days ? `Sold in ${days} days` : 'Recently sold'}
                         </T>
@@ -152,7 +152,7 @@ const styles = StyleSheet.create({
     width: 130,
   },
   soldBody: tw('p-2'),
-  soldPrice: tw('text-[13px] font-bold text-brand-600'),
+  soldTitle: tw('text-[13px] font-bold text-ink-900'),
   soldDays: tw('text-[10.5px] text-ink-600'),
   why: tw('flex gap-2 flex-wrap'),
   pill: tw(

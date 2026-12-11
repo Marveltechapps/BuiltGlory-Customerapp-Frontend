@@ -15,20 +15,16 @@ import type { ScreenProps } from '../../navigation/types';
 import * as properties from '../../services/properties.service';
 import { colors, elev, ring } from '../../theme';
 import type { Property } from '../../types/property';
-import { formatINR } from '../../utils/format';
 import { cacheProperties, getCachedProperty } from '../../utils/propertyCache';
 import { useResolvedProperty } from '../../utils/useResolvedProperty';
 
 type RowDef = [string, (p: Property) => string | number | boolean, (v: never) => string | number, boolean?];
 const ROWS: RowDef[] = [
-  ['Price', p => p.price, (v: number) => formatINR(v), true],
-  ['Rate / sqft', p => p.sqftPrice, (v: number) => formatINR(v), true],
   ['Area', p => p.area, (v: number) => v + ' sqft', false],
   ['Type', p => p.type, (v: string) => v[0].toUpperCase() + v.slice(1)],
   ['BHK', p => p.bhk || '—', (v: string | number) => v],
   ['Location', p => p.location, (v: string) => v],
   ['Verified', p => p.verified, (v: string) => v],
-  ['Negotiable', p => p.negotiable, (v: string) => v],
   ['Rating', p => p.rating, (v: number) => (v ? v + ' ★' : '—'), false],
   ['Amenities', p => (p.amenities || []).length, (v: number) => v, false],
 ];
@@ -127,7 +123,7 @@ export function CompareScreen({ go, back, ctx }: ScreenProps) {
                         <PhotoPlaceholder tag={p.id} src={p.images?.[0]} style={styles.pickImg} />
                         <View style={styles.flex1}>
                           <T s={13} w={700} truncate>{p.title}</T>
-                          <T num s={12} w={700} c={colors.brand700}>{formatINR(p.price)}</T>
+                          <T s={12} c={colors.ink500} truncate>{p.location}</T>
                         </View>
                         <View style={[styles.tick, on ? styles.tickOn : styles.tickOff]}>{on && <Icon name="check" size={14} color="white" strokeWidth={3} />}</View>
                       </Pressable>

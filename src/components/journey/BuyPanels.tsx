@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { NRI_PLAN_LABEL, type Bytes, type NriChoice } from '../../config/buyContent';
 import { colors } from '../../theme';
 import type { Property } from '../../types/property';
-import { formatINR } from '../../utils/format';
+import { pinLabel } from '../../utils/pinLabel';
 import { Icon } from '../icons/Icon';
 import { Grid } from '../layout/Grid';
 import { MapCanvas } from '../MapCanvas';
@@ -126,7 +126,7 @@ export function NriChoiceCard({ nri, onAdd, compact }: { nri?: NriChoice | null;
 const PIN_POS: [number, number][] = [[24, 30], [58, 22], [42, 50], [72, 58], [30, 70], [54, 80], [82, 38], [16, 52], [66, 40], [38, 24], [84, 74], [48, 64], [20, 84], [76, 16], [62, 88]];
 const MAP_LABELS: [string, number, number][] = [['Anna Nagar', 18, 12], ['Nungambakkam', 40, 32], ['Adyar', 58, 55], ['Velachery', 30, 62], ['OMR', 72, 70], ['ECR', 80, 88], ['Porur', 6, 40]];
 
-/** B-03 map view: price pins; tapping one shows its card. */
+/** B-03 map view: pins labelled by BHK or type; tapping one shows its card. */
 export function BuyMap({ list, onOpen }: { list: Property[]; onOpen: (p: Property) => void }) {
   const [sel, setSel] = useState<string | null>(null);
   const p = list.find(x => x.id === sel);
@@ -139,10 +139,10 @@ export function BuyMap({ list, onOpen }: { list: Property[]; onOpen: (p: Propert
         const [px, py] = PIN_POS[i % PIN_POS.length];
         const on = sel === x.id;
         return (
-          <Press key={x.id} onPress={() => { buzz(); setSel(on ? null : x.id); }} accessibilityLabel={`${x.title}, ${formatINR(x.price)}`} accessibilityState={{ selected: on }}
+          <Press key={x.id} onPress={() => { buzz(); setSel(on ? null : x.id); }} accessibilityLabel={`${x.title}, ${pinLabel(x)}`} accessibilityState={{ selected: on }}
             style={[styles.pin, { left: `${px}%`, top: `${py}%` }, on && styles.pinOn]}>
             <View style={[styles.pinLabel, { backgroundColor: on ? colors.ink900 : colors.brand700 }]}>
-              <T s={11.5} w={700} c={colors.white} numberOfLines={1}>{formatINR(x.price).replace('₹ ', '₹')}</T>
+              <T s={11.5} w={700} c={colors.white} numberOfLines={1}>{pinLabel(x)}</T>
             </View>
             <View style={[styles.pinTip, { backgroundColor: on ? colors.ink900 : colors.brand700 }]} />
           </Press>

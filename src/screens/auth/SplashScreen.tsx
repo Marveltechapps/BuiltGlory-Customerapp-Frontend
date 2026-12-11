@@ -9,10 +9,10 @@ import { FadeIn, PopIn } from '../../components/ui/Motion';
 import { T } from '../../components/ui/T';
 import { useAuth } from '../../context/AuthContext';
 import { session } from '../../lib/session';
-import { decideColdStart, restorableStack, type RefreshOutcome } from '../../navigation/launch';
+import { decideColdStart, type RefreshOutcome } from '../../navigation/launch';
 import type { ScreenProps } from '../../navigation/types';
 import * as authService from '../../services/auth.service';
-import { readJson, STORAGE_KEYS, writeJson } from '../../utils/storage';
+import { clearNavStack, readJson, STORAGE_KEYS, writeJson } from '../../utils/storage';
 import { colors, ease, elev, gradients } from '../../theme';
 
 const WORD = 'BUILTGLORY'.split('');
@@ -136,7 +136,6 @@ export function SplashScreen({ go }: ScreenProps) {
           refresh = err instanceof ApiError && (err.status === 401 || err.status === 403) ? 'unauthorized' : 'offline';
           if (refresh === 'unauthorized') {
             await logout();
-            await writeJson(STORAGE_KEYS.navStack, []);
           }
         }
       }
@@ -160,12 +159,8 @@ export function SplashScreen({ go }: ScreenProps) {
         hasName,
       });
       if (dest === 'home') {
-        const saved = await readJson<string[]>(STORAGE_KEYS.navStack, []);
-        if (restorableStack(saved)) {
-          go('home', { restore: saved });
-        } else {
-          go('home');
-        }
+        await clearNavStack();
+        go('home');
       } else if (dest === 'profileSetup') {
         session.authMode = 'signup';
         go('profileSetup');

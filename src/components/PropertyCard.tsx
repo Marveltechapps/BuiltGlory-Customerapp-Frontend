@@ -1,10 +1,10 @@
 import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { PROPERTY_TYPES } from '../config/sampleData';
+import { PROPERTY_TYPES } from '../config/catalog';
 import { seniorAccessNote } from '../context/journeyStore';
 import { colors } from '../theme';
 import { useTheme } from '../theme/ThemeContext';
-import { formatINR, groupIN } from '../utils/format';
+import { groupIN } from '../utils/format';
 import { Icon } from './icons/Icon';
 import { PhotoPlaceholder } from './PhotoPlaceholder';
 import { buzz, Press } from './ui/Press';
@@ -55,7 +55,7 @@ export const typeLabelOf = (t?: string) => {
   return m.sub.startsWith(m.label) ? m.sub : `${m.label} ${m.sub}`;
 };
 
-/** Photo badges (web parity): Upcoming, else Verified, plus the offer (or Negotiable). */
+/** Photo badges (web parity): Upcoming, else Verified, plus the offer label. Prices are not shown. */
 export function CardBadges({ p, single }: { p: PropertyCardProps['p']; single?: boolean }) {
   const up = p.badge === 'Upcoming';
   const offer = p.offer && (!single || up || !p.verified);
@@ -68,22 +68,14 @@ export function CardBadges({ p, single }: { p: PropertyCardProps['p']; single?: 
       ) : null}
       {offer ? (
         <View style={styles.badge}><Icon name="tag" size={12} color="#BE123C" /><T s={11} w={700} lh={1.2}>{p.offer?.label}</T></View>
-      ) : !up && !p.offer && p.negotiable && (!single || !p.verified) ? (
-        <View style={styles.badge}><T s={11} w={700} lh={1.2}>Negotiable</T></View>
       ) : null}
     </View>
   );
 }
 
-/** Price: the offer price when there is one, with the old price struck through. */
-export function CardPrice({ p, size = 22 }: { p: PropertyCardProps['p']; size?: number }) {
-  const offerPrice = p.offer?.price;
-  return (
-    <View style={styles.price} accessible accessibilityLabel={offerPrice ? `${formatINR(offerPrice)}, was ${formatINR(p.price)}` : formatINR(p.price)}>
-      <T num s={size} w={800} lh={1.25}>{formatINR(offerPrice || p.price)}</T>
-      {offerPrice ? <T num s={Math.round(size * 0.62)} c={colors.ink500} style={styles.strike}>{formatINR(p.price)}</T> : null}
-    </View>
-  );
+/** Card heading: the listing title (the card leads with it; prices are not shown). */
+function CardTitle({ p, size }: { p: PropertyCardProps['p']; size: number }) {
+  return <T s={size} w={800} lh={1.25} numberOfLines={2}>{p.title}</T>;
 }
 
 /** Save heart over the photo: white outline on a dark fill, red when saved. */
@@ -109,17 +101,15 @@ function SoldStamp({ small }: { small?: boolean }) {
   );
 }
 
-/** "3 bds | 1,450 sqft | ₹ 8,276/sqft - Apartment for sale" */
+/** "3 bds | 1,450 sqft - Apartment for sale" */
 function CardFacts({ p, small }: { p: PropertyCardProps['p']; small?: boolean }) {
   const up = p.badge === 'Upcoming';
   const bhk = p.bhk ?? 0;
   const area = p.area ?? 0;
-  const per = p.sqftPrice ?? p.pricePerSqft ?? 0;
   const s = small ? 12 : 13;
   const parts: React.ReactNode[] = [
     bhk > 0 && <T key="b" s={s}><T w={700}>{bhk}</T> bds</T>,
-    <T key="a" s={s}><T w={700}>{groupIN(area)}</T> sqft</T>,
-    per > 0 && <T key="r" s={s}><T w={700}>{formatINR(per)}</T>/sqft</T>,
+    area > 0 && <T key="a" s={s}><T w={700}>{groupIN(area)}</T> sqft</T>,
   ].filter(Boolean);
   return (
     <View style={styles.facts}>
@@ -129,7 +119,7 @@ function CardFacts({ p, small }: { p: PropertyCardProps['p']; small?: boolean })
           {f}
         </React.Fragment>
       ))}
-      <T s={s} c={colors.ink700}>- {typeLabelOf(p.type)} {up ? 'launching soon' : 'for sale'}</T>
+      <T s={s} c={colors.ink700}>{parts.length > 0 && '- '}{typeLabelOf(p.type)} {up ? 'launching soon' : 'for sale'}</T>
     </View>
   );
 }
@@ -150,9 +140,8 @@ export function PropertyCard({ p, onPress, onFav, fav, variant = 'list', access,
             {p.soldOut && <SoldStamp small />}
           </PhotoPlaceholder>
           <View style={styles.gridBody}>
-            <CardPrice p={p} size={16} />
-            <T s={11.5} truncate style={styles.mt2}>{bhk > 0 ? <><T w={700}>{bhk}</T> bds · </> : null}<T w={700}>{groupIN(p.area ?? 0)}</T> sqft</T>
-            <T s={11.5} c={colors.ink700} truncate>{p.title}</T>
+            <CardTitle p={p} size={14} />
+            <T s={11.5} truncate style={styles.mt2}>{bhk > 0 ? <><T w={700}>{bhk}</T> bds · </> : null}{(p.area ?? 0) > 0 ? <><T w={700}>{groupIN(p.area ?? 0)}</T> sqft</> : typeLabelOf(p.type)}</T>
             <T s={11.5} c={colors.ink700} truncate>{[p.location, p.city].filter(Boolean).join(', ')}</T>
             {note ? <T s={11} w={600} c={colors.violet700} truncate style={styles.mt4}>{note}</T> : null}
             <T s={9.5} c={colors.ink500} upper ls={0.025} truncate style={styles.mt4}>Listed by Builtglory</T>
@@ -179,9 +168,9 @@ export function PropertyCard({ p, onPress, onFav, fav, variant = 'list', access,
             {p.soldOut && <SoldStamp small />}
           </PhotoPlaceholder>
           <View style={styles.compactBody}>
-            <CardPrice p={p} size={18} />
+            <CardTitle p={p} size={15} />
             <CardFacts p={p} small />
-            <T s={12} c={colors.ink700} truncate style={styles.mt2}>{p.title}, {p.location}</T>
+            <T s={12} c={colors.ink700} truncate style={styles.mt2}>{[p.location, p.city].filter(Boolean).join(', ')}</T>
             {accessLine}
             {listedBy}
           </View>
@@ -199,9 +188,9 @@ export function PropertyCard({ p, onPress, onFav, fav, variant = 'list', access,
           {p.soldOut && <SoldStamp />}
         </PhotoPlaceholder>
         <View style={styles.body}>
-          <CardPrice p={p} size={22} />
+          <CardTitle p={p} size={18} />
           <CardFacts p={p} />
-          <T s={13} c={colors.ink700} truncate style={styles.mt2}>{[p.title, p.location, p.city].filter(Boolean).join(', ')}</T>
+          <T s={13} c={colors.ink700} truncate style={styles.mt2}>{[p.location, p.city].filter(Boolean).join(', ')}</T>
           {accessLine}
           {listedBy}
         </View>
@@ -225,8 +214,6 @@ const styles = StyleSheet.create({
   compactRow: { flexDirection: 'row', gap: 12, padding: 8 },
   thumb: { width: 108, height: 108, borderRadius: 6 },
   compactBody: { flex: 1, minWidth: 0, paddingVertical: 2, paddingRight: 32 },
-  price: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8 },
-  strike: { textDecorationLine: 'line-through' },
   facts: { marginTop: 2, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6 },
   access: { marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: 4 },
   flex1: { flex: 1 },

@@ -1,9 +1,9 @@
 // Sell-flow state: the in-progress listing WIP, negotiation helpers, and
 // My Listings link helpers. Drafts / listings are persisted via sellRequests APIs.
 import { SELL_STEPS, type MyListing } from '../config/myListings';
-import { PROPERTY_TYPES } from '../config/sampleData';
+import { PROPERTY_TYPES } from '../config/catalog';
 import * as sellRequests from '../services/sellRequests.service';
-import { buildSellWizardPayload } from '../utils/sellApi';
+import { buildSellWizardPayload, sellDraftFromRequest } from '../utils/sellApi';
 import { errorMessage } from '../utils/errorMessage';
 import { formatDateShort } from '../utils/dates';
 import { saveDraft } from './draftStore';
@@ -26,6 +26,26 @@ export function sdSet(patch: SellDraft) {
 
 export function sdReset() {
   SD = {};
+}
+
+/**
+ * Continue a saved draft: loads it from the API so later PATCHes resend what was saved
+ * (address, specifications and photos are replaced wholesale on PATCH).
+ */
+export async function sellResumeDraft(sellRequestId: string, type?: string) {
+  sdReset();
+  sdSet({ sellRequestId, draftId: sellRequestId, type });
+  const saved = await sellRequests.getSellRequest(sellRequestId);
+  sdSet({ ...sellDraftFromRequest(saved), type });
+}
+
+/** First photo upload needs a sell request to attach to; creates the draft once and reuses it. */
+export async function sellEnsureDraft(draftStep: number) {
+  const existing = String(SD.sellRequestId || SD.draftId || '');
+  if (existing) return existing;
+  const created = await sellRequests.createDraft(buildSellWizardPayload(SD, { draftStep }));
+  sdSet({ sellRequestId: created._id, draftId: created._id });
+  return created._id;
 }
 
 /** Local draft mirror + API createDraft / patch. */
@@ -96,14 +116,16 @@ export const jCounter = (lid: string, amount: number, note?: string) => jSet(s =
   }),
 }));
 
+/** The seller accepted; the deal is confirmed (stage 8) only when Builtglory moves the acquisition on. */
 export const jAgree = (lid: string, amount: number) => {
   jSet(s => ({ ...s, listings: s.listings.map(l => (l.id === lid ? { ...l, finalPrice: amount, nego: { ...negoOf(l), closed: 'agreed' } } : l)) }));
-  jSetListingStage(lid, 8);
+  jSetListingStage(lid, 7);
 };
 
+/** The seller declined this offer; the listing stays open for a revised offer. */
 export const jDeclineOffer = (lid: string) => jSet(s => ({
   ...s,
-  listings: s.listings.map(l => (l.id === lid ? { ...l, withdrawn: true, withdrawnAt: Date.now(), nego: { ...negoOf(l), closed: 'declined' } } : l)),
+  listings: s.listings.map(l => (l.id === lid ? { ...l, nego: { ...negoOf(l), closed: 'declined' } } : l)),
 }));
 
 // ─── My Listings reflect live journey state ──────────────────

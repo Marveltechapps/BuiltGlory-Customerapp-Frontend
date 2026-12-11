@@ -19,7 +19,6 @@ import type { ScreenProps } from '../../navigation/types';
 import * as buyEnquiries from '../../services/buyEnquiries.service';
 import { colors, type } from '../../theme';
 import { errorMessage } from '../../utils/errorMessage';
-import { formatINR } from '../../utils/format';
 import { useResolvedProperty } from '../../utils/useResolvedProperty';
 
 function mapContact(label: string): 'phone' | 'whatsapp' | 'email' {
@@ -72,6 +71,8 @@ export function EnquiryScreen({ go, back, ctx }: ScreenProps) {
     asNri && plan === 'maintain' && svc.length === 0 && 'pick at least 1 service',
     !name.trim() && 'add your name',
     !phoneOk && 'add a valid mobile number',
+    !!email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim()) && 'enter a valid email',
+    contact === 'Email' && !email.trim() && 'add an email to be contacted by email',
     !agreed && 'agree to be contacted',
   ].filter(Boolean) as string[];
   const valid = !!p && missing.length === 0;
@@ -99,6 +100,8 @@ export function EnquiryScreen({ go, back, ctx }: ScreenProps) {
         interestType: intent === 'Price Negotiation' ? 'price_negotiation' : 'more_details',
         additionalMessage: [nriNote, msg.trim()].filter(Boolean).join('\n\n') || undefined,
         enquiryTypes: tags,
+        contactEmail: email.trim() || undefined,
+        nri: nri ? { plan: nri.plan, country: nri.country, services: nri.services } : undefined,
       });
       jEnquire(p, { types: [intent], intent, budget, timeline, contact, nri, isNRI: asNri, enquiryId: created._id, referenceId: created.referenceId });
       if (asNri) setNriMode(true);
@@ -145,7 +148,7 @@ export function EnquiryScreen({ go, back, ctx }: ScreenProps) {
           <PhotoPlaceholder tag={p.id} src={p.images?.[0]} style={styles.thumb} noShade />
           <View style={styles.flex1}>
             <T s={13.5} w={700} truncate>{p.title}</T>
-            <T s={12} w={600} c={colors.brand700}>{formatINR(p.price)} · {typeLabelOf(p.type)}</T>
+            <T s={12} w={600} c={colors.brand700}>{typeLabelOf(p.type)}</T>
             <T s={11} c={colors.ink500}>Ref ID: BG-{p.id.toUpperCase().slice(-6)}</T>
           </View>
         </View>

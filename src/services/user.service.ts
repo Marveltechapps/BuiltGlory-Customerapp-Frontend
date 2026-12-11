@@ -5,6 +5,15 @@ import type {
   User,
 } from '../types/user';
 
+export type KycDocumentType =
+  | 'pan'
+  | 'aadhaar'
+  | 'passport'
+  | 'oci_card'
+  | 'visa'
+  | 'address_proof'
+  | 'other';
+
 /** GET /me */
 export const getMe = (signal?: AbortSignal) =>
   apiData<User>('/me', { signal });
@@ -12,6 +21,15 @@ export const getMe = (signal?: AbortSignal) =>
 /** PATCH /me */
 export const updateMe = (body: UpdateMeRequest) =>
   apiData<User>('/me', { method: 'PATCH', body });
+
+/** POST /me/kyc — attach uploaded KYC files and mark the profile pending review. */
+export const submitKyc = (
+  documents: Array<{ documentId: string; type: KycDocumentType }>,
+) =>
+  apiData<User>('/me/kyc', {
+    method: 'POST',
+    body: { documents },
+  });
 
 /** GET /me/account-deletion */
 export const getAccountDeletion = (signal?: AbortSignal) =>

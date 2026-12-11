@@ -4,7 +4,6 @@ import { useAuth } from '../context/AuthContext';
 import { NavigationContext } from '../context/NavigationContext';
 import { buzz } from '../components/ui/Press';
 import { colors, ease } from '../theme';
-import { SampleScreen } from '../screens/sample/SampleScreen';
 import { CoachMarksScreen } from '../screens/home/CoachMarksScreen';
 import { GuestGate, GUEST_GATED } from '../screens/profile/GuestScreens';
 import { MissingScreen } from '../screens/global/MissingScreen';
@@ -12,15 +11,35 @@ import { DEV_START } from '../config/devStart';
 import { session } from '../lib/session';
 import { restoreNriMode } from '../context/journeyStore';
 import * as propertiesService from '../services/properties.service';
-import { restorableStack } from './launch';
 import { SCREENS, flowOf } from './screens';
 import type { Ctx, GateInfo, NavEntry, ScreenName, ScreenProps, TabId } from './types';
 import { setPushOpenHandler, startPush, type PushData } from '../services/push';
-import { readJson, STORAGE_KEYS, writeJson } from '../utils/storage';
+import { clearNavStack, readJson, STORAGE_KEYS, writeJson } from '../utils/storage';
 
 const ONBOARDING: ScreenName[] = ['splash', 'onboarding', 'login', 'otp', 'profileSetup', 'createPassword', 'locationType', 'terms', 'permissions', 'home'];
 /** Screens drawn on a dark hero, so the status bar text is light. */
 const LIGHT_STATUS: ScreenName[] = ['home', 'organic'];
+/** A notification tap opens only after these bootstrap / blocking screens move on. */
+const PUSH_HOLD = new Set<ScreenName>(['splash', 'maintenance', 'forceUpdate', 'sessionExpiry', 'offline']);
+
+/**
+ * Screen context for a tapped push, in the keys each target reads: buy screens `pid`, property screens
+ * `propertyId`, seller screens `sellRequestId` / `lid`, transactions `dealId`, enquiries `enquiryId`.
+ */
+export function pushCtx(data: PushData): Ctx {
+  const sellRequestId = data.sellRequestId || (/sell/i.test(data.entityType || '') ? data.entityId : undefined);
+  const ctx: Record<string, string | undefined> = {
+    id: data.propertyId || data.enquiryId || sellRequestId || data.listingId || data.dealId || data.entityId,
+    pid: data.propertyId,
+    propertyId: data.propertyId,
+    enquiryId: data.enquiryId,
+    sellRequestId,
+    lid: data.listingId,
+    dealId: data.dealId,
+    notificationId: data.inAppNotificationId || data.notificationId,
+  };
+  return Object.fromEntries(Object.entries(ctx).filter(([, v]) => !!v)) as Ctx;
+}
 
 /**
  * App navigator: a local stack in useState (no React Navigation), with the
@@ -39,7 +58,6 @@ export function RootNavigator() {
   guestRef.current = guest;
   const authRef = useRef(isAuthenticated);
   authRef.current = isAuthenticated;
-  const pending = useRef<GateInfo | null>(null);
   const visited = useRef(new Set<ScreenName>());
   const { width } = useWindowDimensions();
 
@@ -61,19 +79,13 @@ export function RootNavigator() {
     const reason = GUEST_GATED[target];
     if (guestRef.current && reason) { buzz(10); setGate({ reason, target, ctx }); return; }
     if (target === 'splash') {
-      void writeJson(STORAGE_KEYS.navStack, []);
+      void clearNavStack();
       setStack([{ screen: 'splash', ctx: {} }]);
       return;
     }
     setStack(s => {
       const entry = { screen: target, ctx };
-      if (s.length === 1 && s[0].screen === 'splash') {
-        const saved = Array.isArray(ctx.restore) ? ctx.restore.filter((name): name is ScreenName => typeof name === 'string') : [];
-        if (target === 'home' && restorableStack(saved)) {
-          return saved.map(name => ({ screen: name, ctx: {} }));
-        }
-        return [entry];
-      }
+      if (s.length === 1 && s[0].screen === 'splash') return [entry];
       return [...s, entry];
     });
   }, []);
@@ -127,16 +139,31 @@ export function RootNavigator() {
     });
   }, [isHydrating, onSessionExpired]);
 
+  // A notification tapped while the splash (or a maintenance / force-update gate) is up waits until the
+  // bootstrap lands on a regular screen, so token refresh, update checks and profile load still run.
+  const stackRef = useRef(stack);
+  stackRef.current = stack;
+  const pendingPush = useRef<NavEntry | null>(null);
+  const openEntry = useCallback((entry: NavEntry) => {
+    setStack(entry.screen === 'home' ? [{ screen: 'home', ctx: {} }] : [{ screen: 'home', ctx: {} }, entry]);
+  }, []);
+  useEffect(() => {
+    const entry = pendingPush.current;
+    if (!entry || PUSH_HOLD.has(stack[stack.length - 1].screen)) return;
+    pendingPush.current = null;
+    openEntry(entry);
+  }, [stack, openEntry]);
+
   // Register this device for Builtglory push once a customer is signed in.
   useEffect(() => {
     if (!isAuthenticated || isHydrating) return;
     const open = (data: PushData) => {
       const key = data.screenKey || data.screen;
       const target = key && key in SCREENS ? (key as ScreenName) : 'notifications';
-      const id = data.propertyId || data.enquiryId || data.sellRequestId || data.listingId || data.dealId || data.entityId;
-      setStack(target === 'home'
-        ? [{ screen: 'home', ctx: {} }]
-        : [{ screen: 'home', ctx: {} }, { screen: target, ctx: id ? { id, propertyId: data.propertyId, enquiryId: data.enquiryId } : {} }]);
+      const entry: NavEntry = { screen: target, ctx: pushCtx(data) };
+      const top = stackRef.current[stackRef.current.length - 1].screen;
+      if (PUSH_HOLD.has(top)) { pendingPush.current = entry; return; }
+      openEntry(entry);
     };
     setPushOpenHandler(open);
     const stop = startPush();
@@ -144,7 +171,7 @@ export function RootNavigator() {
       setPushOpenHandler(null);
       stop();
     };
-  }, [isAuthenticated, isHydrating]);
+  }, [isAuthenticated, isHydrating, openEntry]);
 
   // Load favorites when authenticated; clear when signed out.
   useEffect(() => {
@@ -176,13 +203,6 @@ export function RootNavigator() {
     return () => { cancelled = true; };
   }, []);
 
-  // Remember the tab the signed-in user was on. Detail screens are not restored without their record.
-  useEffect(() => {
-    if (stack.some(entry => entry.screen === 'splash')) return;
-    const names = stack.map(entry => entry.screen);
-    if (restorableStack(names)) void writeJson(STORAGE_KEYS.navStack, names);
-  }, [stack]);
-
   // Coach marks only until the user has seen them once on this phone.
   useEffect(() => {
     if (cur.screen === 'home' && coachSeen === false) {
@@ -202,16 +222,14 @@ export function RootNavigator() {
   }, [cur.screen, coachSeen]);
 
   const enterGuest = useCallback(() => { setGuest(true); buzz(); jump('home'); }, [jump]);
-  const signIn = useCallback((resume?: GateInfo | null, mode?: 'signin' | 'signup') => {
-    pending.current = resume ?? null;
+  const signIn = useCallback((_resume?: GateInfo | null, mode?: 'signin' | 'signup') => {
     setGate(null);
     setStack(s => [...s, { screen: 'login', ctx: mode ? { fromGuest: true, mode } : { fromGuest: true } }]);
   }, []);
   const finishGuestSignIn = useCallback(() => {
-    const r = pending.current;
-    pending.current = null;
     setGuest(false);
-    setStack(r && r.target ? [{ screen: 'home', ctx: {} }, { screen: r.target, ctx: r.ctx ?? {} }] : [{ screen: 'home', ctx: {} }]);
+    void clearNavStack();
+    setStack([{ screen: 'home', ctx: {} }]);
   }, []);
 
   const onNext = useCallback(() => {
@@ -223,7 +241,11 @@ export function RootNavigator() {
       return;
     }
     const i = ONBOARDING.indexOf(cur.screen);
-    if (i >= 0 && i < ONBOARDING.length - 1) go(ONBOARDING[i + 1]);
+    if (i >= 0 && i < ONBOARDING.length - 1) {
+      const next = ONBOARDING[i + 1];
+      if (next === 'home') jump('home');
+      else go(next);
+    }
   }, [cur.screen, finishGuestSignIn, jump, go]);
 
   const screenProps: ScreenProps = {
@@ -299,9 +321,7 @@ export function RootNavigator() {
       <StatusBar translucent backgroundColor="transparent" barStyle={LIGHT_STATUS.includes(cur.screen) ? 'light-content' : 'dark-content'} />
       <NavigationContext.Provider value={navValue}>
         <Animated.View key={cur.screen + stack.length} style={[styles.frame, frameStyle]}>
-          {cur.screen === 'samples' ? (
-            <SampleScreen onBack={back} />
-          ) : Comp ? (
+          {Comp ? (
             <Comp {...screenProps} />
           ) : (
             <MissingScreen name={cur.screen} onHome={() => jump('home')} />

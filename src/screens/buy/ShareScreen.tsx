@@ -12,7 +12,6 @@ import { T } from '../../components/ui/T';
 import { Toast } from '../../components/ui/Toast';
 import type { ScreenProps } from '../../navigation/types';
 import { colors } from '../../theme';
-import { formatINR } from '../../utils/format';
 import { useResolvedProperty } from '../../utils/useResolvedProperty';
 import { useToast } from '../../utils/useToast';
 
@@ -48,7 +47,7 @@ export function ShareScreen({ back, ctx }: ScreenProps) {
   const url = 'builtglory.app/p/' + p.id;
   const openShare = (label: string) => {
     showToast(`Opening ${label}…`);
-    Share.share({ message: `${p.title} · ${formatINR(p.price)}\nhttps://${url}` }).catch(() => {});
+    Share.share({ message: `${p.title}\nhttps://${url}` }).catch(() => {});
   };
   const copy = () => { setCopied(true); buzz(); setTimeout(() => setCopied(false), 1800); };
   return (
@@ -59,7 +58,7 @@ export function ShareScreen({ back, ctx }: ScreenProps) {
           <PhotoPlaceholder tag={p.id} src={p.images?.[0]} style={styles.thumb} />
           <View style={styles.flex1}>
             <T s={13} w={600} truncate>{p.title}</T>
-            <T s={11} c={colors.ink500} truncate>{p.location} · {formatINR(p.price)}</T>
+            <T s={11} c={colors.ink500} truncate>{p.location}</T>
           </View>
         </View>
         <T display s={13} w={600} style={styles.mb12}>Share via</T>

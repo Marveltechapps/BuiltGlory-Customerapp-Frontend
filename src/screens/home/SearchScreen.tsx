@@ -9,7 +9,7 @@ import { CatTile } from '../../components/PropertyTypeGrid';
 import { Chip } from '../../components/ui/Chip';
 import { Input } from '../../components/ui/Field';
 import { T } from '../../components/ui/T';
-import { PROPERTY_TYPES } from '../../config/sampleData';
+import { PROPERTY_TYPES } from '../../config/catalog';
 import { useAuth } from '../../context/AuthContext';
 import { openBuyType, searchBuy } from '../../context/journeyStore';
 import type { ScreenProps } from '../../navigation/types';

@@ -15,10 +15,10 @@ import { SolidBtn } from '../../components/ui/SolidBtn';
 import { T } from '../../components/ui/T';
 import { Toast } from '../../components/ui/Toast';
 import { Toggle } from '../../components/ui/Toggle';
-import { PROPERTY_TYPES, SENIOR_PROP_TYPES, seniorPropType, SPECS } from '../../config/sampleData';
+import { PROPERTY_TYPES, SENIOR_PROP_TYPES, seniorPropType, SPECS } from '../../config/catalog';
 import { useAuth } from '../../context/AuthContext';
 import { jUpsertListing } from '../../context/journeyStore';
-import { getSD, sdReset, sdSet } from '../../context/sellStore';
+import { getSD, sdReset, sdSet, sellEnsureDraft } from '../../context/sellStore';
 import type { Ctx, ScreenName, ScreenProps } from '../../navigation/types';
 import * as callbacks from '../../services/callbacks.service';
 import * as documents from '../../services/documents.service';
@@ -29,7 +29,7 @@ import { errorMessage } from '../../utils/errorMessage';
 import { formatINR } from '../../utils/format';
 import { catPhoto } from '../../utils/photos';
 import { pickSingleImage } from '../../utils/pickImage';
-import { buildSellWizardPayload, listingRecordFromSellRequest } from '../../utils/sellApi';
+import { buildSellWizardPayload, listingRecordFromSellRequest, SELL_AREA_MIN, SELL_PRICE_MIN, SELL_TITLE_MIN } from '../../utils/sellApi';
 
 /** Native-looking checkbox (the design's unstyled <input type="checkbox">). */
 function CheckBox({ on, size = 20 }: { on: boolean; size?: number }) {
@@ -55,7 +55,11 @@ const TYPE_CONFIGS: Record<string, { label: string; fields: string[] }> = {
   villa: { label: 'Villa', fields: ['title', 'ownership', 'bhk', 'landArea', 'builtUp', 'floor', 'facing', 'age', 'furnish', 'parking', 'garden', 'terrace', 'borewell'] },
   land: { label: 'Land', fields: ['title', 'ownership', 'area', 'facing', 'roadAccess', 'water', 'electricity', 'zoning'] },
   commercial: { label: 'Commercial', fields: ['title', 'ownership', 'builtUp', 'floor', 'parking', 'facing', 'age'] },
+  fractional: { label: 'Fractional Ownership', fields: ['title', 'ownership', 'share', 'totalValue'] },
+  interior: { label: 'Interior', fields: ['title', 'scope'] },
 };
+const INTERIOR_SCOPES = ['Full Home', 'Kitchen', 'Living', 'Bedroom', 'Office'];
+const PARKING_TYPES = ['Covered', 'Open', 'Stilt'];
 
 function Opt({ on, label, onPress, size = 12, bold, style }: { on: boolean; label: string; onPress: () => void; size?: number; bold?: boolean; style?: object }) {
   return (
@@ -78,12 +82,13 @@ export function SellDetailsScreen(raw: ScreenProps) {
   const { go, back, ctx } = useCarry(raw, 'details');
   const type = String(ctx?.type || 'apartment').toLowerCase().trim();
   const isSenior = type === 'senior';
-  const [data, setData] = useState<Record<string, string | number | boolean>>({
-    title: '', propType: '', ownership: 'Freehold', facing: 'East', age: '', furnish: 'Unfurnished',
-    bhk: '', builtUp: '', carpetArea: '', floor: '', totalFloors: '', parking: 1,
+  const [data, setData] = useState<Record<string, string | number | boolean>>(() => ({
+    title: '', propType: '', ownership: 'Freehold', facing: 'East', age: '', furnish: 'Unfurnished', furnishDetails: '',
+    bhk: '', builtUp: '', carpetArea: '', floor: '', totalFloors: '', parking: 1, parkingType: '',
     area: '', zoning: '', roadAccess: '', water: false, electricity: false, fencing: false,
-    landArea: '', garden: false, terrace: false, borewell: false,
-  });
+    landArea: '', garden: false, terrace: false, borewell: false, share: '', totalValue: '', scope: '',
+    ...(getSD().details || {}),
+  }));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [toast, setToast] = useState('');
   const [calling, setCalling] = useState(false);
@@ -112,17 +117,36 @@ export function SellDetailsScreen(raw: ScreenProps) {
       setCalling(false);
     }
   };
+  const showFurnish = has('age') || has('furnish');
+  const furnished = String(data.furnish || '').toLowerCase() !== 'unfurnished';
   const requiredKeys = () => {
-    const req = isSenior ? ['propType', 'title', 'ownership'] : ['title', 'ownership'];
+    const req = isSenior ? ['propType', 'title'] : ['title'];
+    if (has('ownership')) req.push('ownership');
     if (has('bhk')) req.push('bhk');
     if (has('builtUp')) req.push('builtUp');
     else if (has('area')) req.push('area');
     if (has('age')) req.push('age');
+    if (showFurnish && furnished) req.push('furnishDetails');
+    if (showFurnish && Number(data.parking) > 0) req.push('parkingType');
+    if (has('share')) req.push('share', 'totalValue');
+    if (has('scope')) req.push('scope');
     return req;
+  };
+  // Same limits as the server's submit validation (sellRequests.rules.js), so errors show here, not at submit.
+  const invalid = (k: string): string => {
+    const v = String(data[k] ?? '').trim();
+    if (k === 'title' && v.length < SELL_TITLE_MIN) return `At least ${SELL_TITLE_MIN} characters`;
+    if ((k === 'builtUp' || k === 'area') && !(Number(v) >= SELL_AREA_MIN)) return `At least ${SELL_AREA_MIN} sqft`;
+    if (k === 'share' && !(Number(v) >= 0.01 && Number(v) <= 100)) return 'Between 0.01 and 100';
+    if (k === 'totalValue' && !(Number(v) >= SELL_PRICE_MIN)) return `At least ₹${SELL_PRICE_MIN.toLocaleString('en-IN')}`;
+    return '';
   };
   const handleContinue = () => {
     const missing: Record<string, string> = {};
-    requiredKeys().forEach(k => { if (!String(data[k] ?? '').trim()) missing[k] = 'Required'; });
+    requiredKeys().forEach(k => {
+      if (!String(data[k] ?? '').trim()) missing[k] = 'Required';
+      else if (invalid(k)) missing[k] = invalid(k);
+    });
     if (Object.keys(missing).length) { setErrors(missing); return; }
     go('sellAmenities', { details: data, type });
   };
@@ -183,13 +207,37 @@ export function SellDetailsScreen(raw: ScreenProps) {
         {has('landArea') && (
           <Field label="Land Area (sqft)"><Input keyboardType="number-pad" placeholder="Total land area" value={s('landArea')} onChangeText={v => set('landArea', v)} /></Field>
         )}
-        <Field label="Facing Direction" required>
-          <Grid cols={4} gap={8}>{['North', 'South', 'East', 'West'].map(f => <Opt key={f} on={data.facing === f} label={f} onPress={() => set('facing', f)} />)}</Grid>
-        </Field>
-        <Field label="Ownership Type" required>
-          <Grid cols={2} gap={8}>{['Freehold', 'Leasehold', 'Co-op', 'Power of Attorney'].map(o => <Opt key={o} on={data.ownership === o} label={o} bold onPress={() => set('ownership', o)} />)}</Grid>
-        </Field>
-        {(has('age') || has('furnish')) && (
+        {has('share') && (
+          <>
+            <View>
+              <Field label="Share Percentage (%)" required hint="Between 0.01 and 100"><Input keyboardType="decimal-pad" placeholder="e.g. 10" value={s('share')} onChangeText={v => set('share', v)} /></Field>
+              {err('share')}
+            </View>
+            <View>
+              <Field label="Total Property Value (₹)" required><Input keyboardType="number-pad" placeholder="e.g. 8500000" value={s('totalValue')} onChangeText={v => set('totalValue', v)} /></Field>
+              {err('totalValue')}
+            </View>
+          </>
+        )}
+        {has('scope') && (
+          <View>
+            <Field label="Scope of Work" required>
+              <View style={styles.wrap}>{INTERIOR_SCOPES.map(o => <Pill key={o} on={data.scope === o} label={o} onPress={() => set('scope', o)} />)}</View>
+            </Field>
+            {err('scope')}
+          </View>
+        )}
+        {has('facing') && (
+          <Field label="Facing Direction" required>
+            <Grid cols={4} gap={8}>{['North', 'South', 'East', 'West'].map(f => <Opt key={f} on={data.facing === f} label={f} onPress={() => set('facing', f)} />)}</Grid>
+          </Field>
+        )}
+        {has('ownership') && (
+          <Field label="Ownership Type" required>
+            <Grid cols={2} gap={8}>{['Freehold', 'Leasehold', 'Co-op', 'Power of Attorney'].map(o => <Opt key={o} on={data.ownership === o} label={o} bold onPress={() => set('ownership', o)} />)}</Grid>
+          </Field>
+        )}
+        {showFurnish && (
           <>
             <Field label="Property Age" required hint="Years since construction was completed (occupancy certificate date)">
               <Grid cols={3} gap={8}>
@@ -204,6 +252,12 @@ export function SellDetailsScreen(raw: ScreenProps) {
             <Field label="Furnishing Status">
               <Grid cols={3} gap={8}>{['Unfurnished', 'Semi-Furnished', 'Furnished'].map(f => <Opt key={f} on={data.furnish === f} label={f} size={11} onPress={() => set('furnish', f)} />)}</Grid>
             </Field>
+            {furnished && (
+              <View>
+                <Field label="Furnishing Details" required><Input placeholder="e.g. Modular kitchen, wardrobes, ACs" value={s('furnishDetails')} onChangeText={v => set('furnishDetails', v)} /></Field>
+                {err('furnishDetails')}
+              </View>
+            )}
             <Field label="Parking Spaces">
               <View style={styles.stepper}>
                 <Pressable onPress={() => set('parking', Math.max(0, Number(data.parking) - 1))} style={styles.stepBtn} accessibilityLabel="Fewer"><Icon name="minus" size={14} /></Pressable>
@@ -211,6 +265,14 @@ export function SellDetailsScreen(raw: ScreenProps) {
                 <Pressable onPress={() => set('parking', Number(data.parking) + 1)} style={styles.stepBtn} accessibilityLabel="More"><Icon name="plus" size={14} /></Pressable>
               </View>
             </Field>
+            {Number(data.parking) > 0 && (
+              <View>
+                <Field label="Parking Type" required>
+                  <Grid cols={3} gap={8}>{PARKING_TYPES.map(p => <Opt key={p} on={data.parkingType === p} label={p} onPress={() => set('parkingType', p)} />)}</Grid>
+                </Field>
+                {err('parkingType')}
+              </View>
+            )}
           </>
         )}
         {has('roadAccess') && (
@@ -305,14 +367,10 @@ export function SellPhotosScreen(raw: ScreenProps) {
   const MIN = 5;
 
   const uploadUri = async (uri: string, name?: string, type?: string) => {
-    const sellRequestId = String(SD.sellRequestId || SD.draftId || '');
-    if (!sellRequestId) {
-      setHint('Save a draft first so photos can be attached to your listing.');
-      return;
-    }
     setUploading(true);
     setHint('');
     try {
+      const sellRequestId = await sellEnsureDraft(6);
       const doc = await documents.uploadDocument(
         { uri, name: name || uri.split('/').pop() || `photo-${Date.now()}.jpg`, type: type || 'image/jpeg' },
         {
@@ -402,19 +460,19 @@ export function SellPriceScreen(props: ScreenProps) {
 
   useEffect(() => {
     const amount = Number(price);
-    if (!amount || Number.isNaN(amount)) {
+    if (!amount || Number.isNaN(amount) || amount < SELL_PRICE_MIN) {
       setEstimate(null);
       return;
     }
     let cancelled = false;
-    (async () => {
+    // Wait for typing to pause: each estimate also saves the draft.
+    const timer = setTimeout(() => void (async () => {
       try {
         let sellRequestId = String(getSD().sellRequestId || getSD().draftId || '');
         const payload = buildSellWizardPayload(getSD(), {
           askingPrice: amount,
           negotiable,
           draftStep: 7,
-          photos: Array.isArray(getSD().photos) ? getSD().photos as string[] : [],
         });
         if (!sellRequestId) {
           const draft = await sellRequests.createDraft(payload);
@@ -436,12 +494,13 @@ export function SellPriceScreen(props: ScreenProps) {
       } catch {
         if (!cancelled) setEstimate(null);
       }
-    })();
-    return () => { cancelled = true; };
+    })(), 600);
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [price, negotiable]);
 
+  const priceOk = Number(price) >= SELL_PRICE_MIN;
   const submit = async () => {
-    if (!price || busy) return;
+    if (!priceOk || busy) return;
     setBusy(true);
     setErr('');
     try {
@@ -450,7 +509,6 @@ export function SellPriceScreen(props: ScreenProps) {
         askingPrice: Number(price),
         negotiable,
         draftStep: 7,
-        photos: Array.isArray(getSD().photos) ? (getSD().photos as string[]) : [],
       });
       let sellRequestId = String(getSD().sellRequestId || getSD().draftId || '');
       if (!sellRequestId) {
@@ -482,13 +540,14 @@ export function SellPriceScreen(props: ScreenProps) {
 
   const area = estimate?.area || Number(getSD().details?.builtUp || getSD().details?.area || 0) || 0;
   return (
-    <Screen footer={<BottomBar><SolidBtn onPress={submit} disabled={!price || busy}>{busy ? 'Submitting…' : 'Submit Listing'}</SolidBtn></BottomBar>}>
+    <Screen footer={<BottomBar><SolidBtn onPress={submit} disabled={!priceOk || busy}>{busy ? 'Submitting…' : 'Submit Listing'}</SolidBtn></BottomBar>}>
       <SellHeader step={7} totalSteps={7} back={back} title="Expected Price" />
       <View style={styles.form}>
         <T display s={16} w={600}>Set your asking price</T>
         <Field label="Expected Price (₹)" required>
           <Input prefix="₹" keyboardType="number-pad" placeholder="e.g. 8500000" value={price} onChangeText={setPrice} />
         </Field>
+        {price && !priceOk ? <T s={12} c={colors.rose600}>Minimum asking price is ₹{SELL_PRICE_MIN.toLocaleString('en-IN')}</T> : null}
         {err ? <T s={12} c={colors.rose600}>{err}</T> : null}
         {estimate && (
           <>

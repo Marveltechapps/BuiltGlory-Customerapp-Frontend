@@ -1,7 +1,5 @@
-// Every screen the navigator can show. 'samples' is the starter feature that
-// reads GET /api/samples; the rest are the Builtglory design screens.
+// Every screen the navigator can show.
 export type ScreenName =
-  | 'samples'
   // Auth & Onboarding
   | 'splash' | 'onboarding' | 'login' | 'otp' | 'profileSetup' | 'createPassword' | 'locationType' | 'terms' | 'permissions'
   // Home & Navigation
@@ -19,6 +17,7 @@ export type ScreenName =
   // Profile & Account
   | 'guestProfile' | 'profile' | 'profileEdit' | 'changePhone' | 'myListings' | 'myDrafts' | 'myVisits' | 'myDeals'
   | 'listingDetail' | 'noListings' | 'myEnquiries' | 'enquiryDetail' | 'noEnquiries' | 'notifications' | 'pdfViewer' | 'termsOfUse'
+  | 'customerRequests'
   // Settings & Help
   | 'settingsMain' | 'notificationSettings' | 'appSettings' | 'accountSettings' | 'accountDeletion' | 'helpFaqs'
   | 'faqTopic' | 'customerSupport' | 'liveChat' | 'callUs' | 'aboutUs'

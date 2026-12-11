@@ -12,7 +12,7 @@ import { Chip } from '../../components/ui/Chip';
 import { buzz, Press } from '../../components/ui/Press';
 import { T } from '../../components/ui/T';
 import { Toast } from '../../components/ui/Toast';
-import { SPECS } from '../../config/sampleData';
+import { SPECS } from '../../config/catalog';
 import { useAuth } from '../../context/AuthContext';
 import type { ScreenProps } from '../../navigation/types';
 import * as properties from '../../services/properties.service';
@@ -20,7 +20,7 @@ import { colors, elev } from '../../theme';
 import * as geoService from '../../services/geo.service';
 import type { Property } from '../../types/property';
 import { errorMessage } from '../../utils/errorMessage';
-import { formatINR } from '../../utils/format';
+import { pinLabel } from '../../utils/pinLabel';
 import { cacheProperties } from '../../utils/propertyCache';
 
 /** Favorites (saved properties) */
@@ -222,7 +222,7 @@ export function MapViewScreen({ go, back, fav, toggleFav }: ScreenProps) {
                   <View style={styles.pinBox}>
                     <Pressable onPress={() => setActive(pin.id)} style={[styles.pin, { backgroundColor: on ? colors.brand600 : colors.white }]}>
                       <Icon name="map-pin" size={11} color={on ? 'white' : '#0F172A'} />
-                      <T s={11} w={700} c={on ? colors.white : colors.ink900}>{formatINR(pin.price).replace('₹ ', '')}</T>
+                      <T s={11} w={700} c={on ? colors.white : colors.ink900} numberOfLines={1}>{pinLabel(pin)}</T>
                     </Pressable>
                   </View>
                 </View>

@@ -6,11 +6,12 @@ export type ColdStart =
 
 export type RefreshOutcome = 'ok' | 'unauthorized' | 'offline';
 
-const ROOT_SCREENS = new Set(['home', 'buyTypes', 'sellType', 'profile', 'guestProfile']);
-
-/** Tab-level screens are safe to restore. Detail screens need the object that was on the stack. */
-export function restorableStack(names: string[]): boolean {
-  return names.length > 0 && names[0] === 'home' && names.every(name => ROOT_SCREENS.has(name));
+/**
+ * Saved stacks are never reopened. Login and cold start always land on Home,
+ * including a previous tab, a deep link, or a screen left open on another launch.
+ */
+export function restorableStack(_names: string[]): boolean {
+  return false;
 }
 
 /**

@@ -191,6 +191,7 @@ const PARAMS: Partial<Record<ScreenName, Ctx>> = {
   noListings: undefined,
   myEnquiries: undefined,
   enquiryDetail: { id: enquiry._id },
+  customerRequests: { entityType: 'sales_deal', entityId: '64b000000000000000000001', title: 'Test home' },
   noEnquiries: undefined,
   notifications: undefined,
   pdfViewer: {

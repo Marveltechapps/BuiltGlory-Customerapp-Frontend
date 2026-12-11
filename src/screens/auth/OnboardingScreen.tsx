@@ -125,7 +125,7 @@ function ObVisual({ idx, active, drag }: { idx: number; active: boolean; drag: A
           <T s={12} w={800}>Site-inspected</T>
         </ObChip>
         <ObChip delay={0.75} style={{ left: 30, top: 252 }}>
-          <T num display s={16} w={800} c={colors.brand700} ls={-0.03}>₹1.2 Cr</T>
+          <T num display s={14} w={800} c={colors.brand700} ls={-0.02}>3 BHK · 1,450 sqft</T>
           <View style={styles.pillGreen}><T s={10} w={700} c={colors.emerald600}>0% brokerage</T></View>
         </ObChip>
       </>)}
@@ -133,7 +133,7 @@ function ObVisual({ idx, active, drag }: { idx: number; active: boolean; drag: A
       {active && idx === 1 && (<>
         <ObChip delay={0.35} style={{ right: 10, top: 30 }}>
           <ChipIcon name="hand-coins" bg={colors.emerald50} color="#059669" />
-          <View><T s={10} c={colors.ink500}>Builtglory offer</T><T num display s={16} w={800} ls={-0.03}>₹84,50,000</T></View>
+          <View><T s={10} c={colors.ink500}>Builtglory offer</T><T display s={15} w={800} ls={-0.02}>Within 48 hours</T></View>
         </ObChip>
         <ObChip delay={0.6} style={{ left: 10, top: 150 }}>
           <ChipIcon name="user-x" bg={colors.ink100} color="#64748B" size={15} round />
@@ -150,7 +150,7 @@ function ObVisual({ idx, active, drag }: { idx: number; active: boolean; drag: A
       {active && idx === 2 && (<>
         <ObChip delay={0.35} style={{ left: 12, top: 44 }}>
           <ChipIcon name="sparkles" bg={colors.violet50} color="#7C3AED" />
-          <View><T s={10} c={colors.ink500}>AI valuation</T><T num s={13} w={800}>₹82L – ₹88L</T></View>
+          <View><T s={10} c={colors.ink500}>AI valuation</T><T s={13} w={800}>Instant estimate</T></View>
         </ObChip>
         <ObChip delay={0.6} style={{ right: 10, top: 168 }}>
           <ChipIcon name="scale" bg={colors.emerald50} color="#059669" size={15} />

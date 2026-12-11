@@ -48,11 +48,10 @@ afterEach(async () => {
   jest.useRealTimers();
 });
 
-test('cards show the cover photo, and a sample only when the listing has none', async () => {
+test('cards show the cover photo, and no stock photo when the listing has none', async () => {
   expect(uris(await mount(<PropertyCard p={listing} />))).toEqual([photos[0]]);
   const t = await mount(<PropertyCard p={bare} />);
-  expect(uris(t)).toEqual([]);
-  expect(t.root.findAllByType(Image).length).toBeGreaterThan(0);
+  expect(t.root.findAllByType(Image).length).toBe(0);
 });
 
 test('the property page gallery is the listing photos', async () => {

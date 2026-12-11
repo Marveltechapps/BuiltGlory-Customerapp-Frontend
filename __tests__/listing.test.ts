@@ -1,6 +1,6 @@
 import { mapProperty } from '../src/api/mappers';
 import type { PropertyApi } from '../src/api/types';
-import { galleryFor, isPhotoUrl } from '../src/utils/photos';
+import { galleryFor } from '../src/utils/photos';
 import { advantagesFor, nearbyFor } from '../src/utils/propertyInsights';
 
 const api = (over: Partial<PropertyApi> = {}): PropertyApi => ({ _id: 'x1', title: 'Test home', type: 'apartment', status: 'available', price: 9000000, specs: { bhk: 3, builtUpArea: 1500 }, ...over } as PropertyApi);
@@ -12,11 +12,9 @@ describe('listing photos', () => {
     expect(mapProperty(api({ media: { coverPhoto: A, photos: [A, B] } })).images).toEqual([A, B]);
     expect(mapProperty(api({ media: { coverPhoto: C } })).images).toEqual([C]);
   });
-  test('the gallery uses the listing photos, and samples only when there are none', () => {
+  test('the gallery uses the listing photos only, and stays empty when there are none', () => {
     expect(galleryFor(mapProperty(api({ media: { photos: [A, B] } })))).toEqual([A, B]);
-    const samples = galleryFor(mapProperty(api()));
-    expect(samples).toHaveLength(5);
-    expect(samples.some(isPhotoUrl)).toBe(false);
+    expect(galleryFor(mapProperty(api()))).toEqual([]);
   });
 });
 

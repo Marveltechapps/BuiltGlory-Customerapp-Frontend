@@ -16,7 +16,7 @@ import { useResource } from '../../lib/useResource';
 import { useNav, useRefocus } from '../../navigation/NavContext';
 import { listMyEnquiries } from '../../services/enquiry.service';
 import { palette, tw } from '../../theme';
-import { formatDate, formatINR } from '../../utils/format';
+import { formatDate } from '../../utils/format';
 import { buzz } from '../../utils/haptics';
 import {
   enquiryBadge,
@@ -118,14 +118,11 @@ export function MyEnquiriesScreen() {
                           </T>
                           <Badge color={color}>{label}</Badge>
                         </View>
-                        <T style={styles.place} numberOfLines={1}>
-                          {[
-                            snap.location,
-                            snap.price ? formatINR(snap.price) : null,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </T>
+                        {snap.location ? (
+                          <T style={styles.place} numberOfLines={1}>
+                            {snap.location}
+                          </T>
+                        ) : null}
                         <View style={styles.dateRow}>
                           <Icon name="clock" size={10} color="#94A3B8" />
                           <T style={styles.date}>

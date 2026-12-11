@@ -23,7 +23,8 @@ import {
 import { MAX_ROUNDS, jAgree, jDeclineOffer, listingFromCtx, negoOf } from '../../context/sellStore';
 import type { ScreenName, ScreenProps } from '../../navigation/types';
 import * as sellRequests from '../../services/sellRequests.service';
-import { joinSellRequest } from '../../services/socket.service';
+import type { SellActivityApi } from '../../services/sellRequests.service';
+import { joinSellRequest, onRecordChange } from '../../services/socket.service';
 import { colors, elev, ring } from '../../theme';
 import { formatDayTime } from '../../utils/dates';
 import { errorMessage } from '../../utils/errorMessage';
@@ -36,16 +37,18 @@ function SellTracker({ go, back, ctx, verifyOnly }: ScreenProps & { verifyOnly?:
   const sellRequestId = String(ctx?.sellRequestId || ctx?.lid || ctx?.p?.id || '');
   const [loadErr, setLoadErr] = useState('');
   useEffect(() => {
-    if (!sellRequestId) return;
+    if (!sellRequestId) return undefined;
     let cancelled = false;
-    sellRequests.getSellRequestActivity(sellRequestId)
+    const load = () => sellRequests.getSellRequestActivity(sellRequestId)
       .then(activity => {
         if (cancelled || !activity.sellRequest) return;
         jUpsertListing(listingRecordFromSellRequest(activity.sellRequest, activity));
       })
       .catch(e => { if (!cancelled) setLoadErr(errorMessage(e)); });
+    load();
     joinSellRequest(sellRequestId).catch(() => {});
-    return () => { cancelled = true; };
+    const off = onRecordChange('sell_request', sellRequestId, load);
+    return () => { cancelled = true; off(); };
   }, [sellRequestId]);
   const l = listingFromCtx(ctx) || (sellRequestId ? s.listings.find(x => x.id === sellRequestId) : null);
   const stage = l ? sellStage(l) : 0;
@@ -113,6 +116,11 @@ function SellTracker({ go, back, ctx, verifyOnly }: ScreenProps & { verifyOnly?:
           </View>
           <Badge color={sold ? 'green' : 'brand'}>{sold ? 'Sold' : verifyOnly && stage >= 6 ? 'Verified' : 'In progress'}</Badge>
         </View>
+        {!verifyOnly && (
+          <Btn size="sm" variant="outline" icon="inbox" onPress={() => go('customerRequests', { entityType: 'sell_request', entityId: l.sellRequestId || l.id, title: l.title })}>
+            Requests from Builtglory
+          </Btn>
+        )}
         <StageRail stages={stages} cur={sold ? 13 : Math.min(stage, verifyOnly && stage >= 6 ? 6 : stage)} sel={sel} onPick={i => { setSel(i); buzz(); }} />
         <View>
           {stages.map(([k, t], i) => (
@@ -164,13 +172,20 @@ function TypingDots() {
 export function NegotiationStatusScreen({ go, back, ctx }: ScreenProps) {
   useJ();
   const sellRequestId = String(ctx?.sellRequestId || ctx?.lid || '');
+  const [activity, setActivity] = useState<SellActivityApi | null>(null);
   useEffect(() => {
-    if (!sellRequestId) return;
-    sellRequests.getSellRequestActivity(sellRequestId)
-      .then(activity => {
-        if (activity.sellRequest) jUpsertListing(listingRecordFromSellRequest(activity.sellRequest, activity));
+    if (!sellRequestId) return undefined;
+    let cancelled = false;
+    const load = () => sellRequests.getSellRequestActivity(sellRequestId)
+      .then(data => {
+        if (cancelled) return;
+        setActivity(data);
+        if (data.sellRequest) jUpsertListing(listingRecordFromSellRequest(data.sellRequest, data));
       })
       .catch(() => {});
+    load();
+    const off = onRecordChange('sell_request', sellRequestId, load);
+    return () => { cancelled = true; off(); };
   }, [sellRequestId]);
   const l = jActiveListing(ctx);
   const [sheet, setSheet] = useState<'accept' | 'decline' | null>(null);
@@ -178,20 +193,27 @@ export function NegotiationStatusScreen({ go, back, ctx }: ScreenProps) {
   const [err, setErr] = useState('');
   if (!l || sellStage(l) < 6) return <JourneyLock back={back} title="Negotiation" body="Negotiation opens once Builtglory sends you an offer." action={() => go('myListings')} label="Sell History" />;
   const n = negoOf(l);
-  const closed = l.nego && l.nego.closed;
-  const canCounter = !n.waiting && !n.cur.final && !n.cur.accepted && n.youCount < MAX_ROUNDS;
-  const title = closed === 'declined' ? 'Offer declined' : n.waiting ? 'Counter-offer under review' : n.cur.accepted ? 'Builtglory accepted your price' : n.cur.final ? 'Final offer received' : n.youCount === 0 ? 'Offer received' : 'Revised offer received';
+  // The server says which offer is open and whether it can still be answered.
+  const serverOffer = activity?.offer || null;
+  const offerAmount = Number(serverOffer?.amount) || n.cur.amount;
+  const actionable = serverOffer ? Boolean(serverOffer.actionable) : !n.waiting && !l.nego?.closed;
+  const status = serverOffer?.status || '';
+  const waiting = !actionable && (status === 'seller_countered' || (!serverOffer && n.waiting));
+  const agreed = !actionable && status === 'seller_accepted';
+  const closed = !actionable && (status === 'seller_rejected' || (!serverOffer && l.nego?.closed === 'declined')) ? 'declined' : null;
+  const canCounter = actionable && n.youCount < MAX_ROUNDS;
+  const title = agreed ? 'You accepted the offer' : closed === 'declined' ? 'Offer declined' : waiting ? 'Counter-offer under review' : n.cur.final ? 'Final offer received' : n.youCount === 0 ? 'Offer received' : 'Revised offer received';
   const tone = closed === 'declined' ? { bg: colors.rose50, fg: colors.rose700, ic: '#E11D48', name: 'circle-x' }
-    : n.waiting ? { bg: colors.amber50, fg: colors.amber700, ic: '#D97706', name: 'loader' }
-    : { bg: colors.emerald50, fg: colors.emerald700, ic: '#10B981', name: n.cur.accepted ? 'handshake' : 'badge-indian-rupee' };
+    : waiting ? { bg: colors.amber50, fg: colors.amber700, ic: '#D97706', name: 'loader' }
+    : { bg: colors.emerald50, fg: colors.emerald700, ic: '#10B981', name: agreed ? 'handshake' : 'badge-indian-rupee' };
 
   const accept = async () => {
     if (busy) return;
     setBusy(true);
     setErr('');
     try {
-      await sellRequests.decideOffer(l.id, { decision: 'accepted' });
-      jAgree(l.id, n.cur.amount);
+      await sellRequests.decideOffer(l.id, { decision: 'accepted', ...(serverOffer?.offerId ? { offerId: serverOffer.offerId } : {}) });
+      jAgree(l.id, offerAmount);
       setSheet(null);
       go('offerAccepted', { lid: l.id, sellRequestId: l.id });
     } catch (e) {
@@ -206,7 +228,8 @@ export function NegotiationStatusScreen({ go, back, ctx }: ScreenProps) {
     setBusy(true);
     setErr('');
     try {
-      await sellRequests.withdrawSellRequest(l.id);
+      const data = await sellRequests.decideOffer(l.id, { decision: 'rejected', ...(serverOffer?.offerId ? { offerId: serverOffer.offerId } : {}) });
+      if (data && 'offer' in data) setActivity(data as SellActivityApi);
       jDeclineOffer(l.id);
       setSheet(null);
       buzz();
@@ -222,18 +245,16 @@ export function NegotiationStatusScreen({ go, back, ctx }: ScreenProps) {
       footer={
         <>
           <BottomBar style={styles.gap8}>
-            {closed === 'declined' ? (
-              <Btn full onPress={() => go('myListings')}>Back to Sell History</Btn>
-            ) : n.waiting ? (
+            {!actionable ? (
               <>
                 <Btn full variant="outline" icon="phone" onPress={() => go('callUs')}>Talk to your advisor</Btn>
                 <Btn full variant="ghost" onPress={() => go('myListings')}>Back to Sell History</Btn>
               </>
             ) : (
               <>
-                <Btn full icon="check" onPress={() => setSheet('accept')}>Accept {formatINR(n.cur.amount)}</Btn>
+                <Btn full icon="check" onPress={() => setSheet('accept')}>Accept {formatINR(offerAmount)}</Btn>
                 <Grid cols={2} gap={8}>
-                  <Btn variant="outline" full icon="repeat" disabled={!canCounter} onPress={() => go('acceptNegotiate', { mode: 'negotiate', lid: l.id, sellRequestId: l.id, against: n.cur.amount })}>{canCounter ? (n.youCount === 0 ? 'Counter-offer' : 'Counter again') : 'No rounds left'}</Btn>
+                  <Btn variant="outline" full icon="repeat" disabled={!canCounter} onPress={() => go('acceptNegotiate', { mode: 'negotiate', lid: l.id, sellRequestId: l.id, against: offerAmount })}>{canCounter ? (n.youCount === 0 ? 'Counter-offer' : 'Counter again') : 'No rounds left'}</Btn>
                   <Btn variant="outline" full icon="x" onPress={() => setSheet('decline')}>Decline</Btn>
                 </Grid>
               </>
@@ -241,7 +262,7 @@ export function NegotiationStatusScreen({ go, back, ctx }: ScreenProps) {
           </BottomBar>
           {sheet === 'accept' && (
             <Sheet title="Accept this offer?" onClose={() => setSheet(null)}>
-              <T s={13} c={colors.ink600}>You're agreeing to sell <T w={700}>{l.title}</T> to Builtglory for <T w={700} num>{formatINR(n.cur.amount)}</T>. A term sheet will be generated next.</T>
+              <T s={13} c={colors.ink600}>You're agreeing to sell <T w={700}>{l.title}</T> to Builtglory for <T w={700} num>{formatINR(offerAmount)}</T>. Builtglory confirms the deal and shares the term sheet next.</T>
               {err ? <T s={12} c={colors.rose600} style={styles.mt4}>{err}</T> : null}
               <View style={styles.sheetBtns}>
                 <Btn full disabled={busy} onPress={() => void accept()}>{busy ? 'Accepting…' : 'Yes, accept offer'}</Btn>
@@ -250,11 +271,11 @@ export function NegotiationStatusScreen({ go, back, ctx }: ScreenProps) {
             </Sheet>
           )}
           {sheet === 'decline' && (
-            <Sheet title="Decline and withdraw?" onClose={() => setSheet(null)}>
-              <T s={13} c={colors.ink600}>Declining ends the negotiation and withdraws your listing. Your uploaded documents remain safe in your account.</T>
+            <Sheet title="Decline this offer?" onClose={() => setSheet(null)}>
+              <T s={13} c={colors.ink600}>Builtglory will be told you declined {formatINR(offerAmount)}. Your listing stays open and your advisor may send a revised offer.</T>
               {err ? <T s={12} c={colors.rose600} style={styles.mt4}>{err}</T> : null}
               <View style={styles.sheetBtns}>
-                <Btn full style={styles.roseBtn} disabled={busy} onPress={() => void decline()}>{busy ? 'Withdrawing…' : 'Decline offer'}</Btn>
+                <Btn full style={styles.roseBtn} disabled={busy} onPress={() => void decline()}>{busy ? 'Sending…' : 'Decline offer'}</Btn>
                 <Btn full variant="ghost" onPress={() => setSheet(null)}>Keep negotiating</Btn>
               </View>
             </Sheet>
@@ -265,22 +286,23 @@ export function NegotiationStatusScreen({ go, back, ctx }: ScreenProps) {
       <View style={styles.negoBody}>
         <FadeIn style={[styles.toneCard, { backgroundColor: tone.bg }]}>
           <View style={styles.inline8}>
-            {n.waiting ? <Spin period={1400}><Icon name={tone.name} size={14} color={tone.ic} /></Spin> : <Icon name={tone.name} size={14} color={tone.ic} />}
-            <T s={12} w={700} upper ls={0.08} c={tone.fg}>{n.waiting ? 'In review' : closed === 'declined' ? 'Closed' : n.youCount === 0 ? 'Builtglory offer' : `Round ${n.youCount} of ${MAX_ROUNDS}`}</T>
+            {waiting ? <Spin period={1400}><Icon name={tone.name} size={14} color={tone.ic} /></Spin> : <Icon name={tone.name} size={14} color={tone.ic} />}
+            <T s={12} w={700} upper ls={0.08} c={tone.fg}>{waiting ? 'In review' : closed === 'declined' ? 'Closed' : agreed ? 'Accepted' : n.youCount === 0 ? 'Builtglory offer' : `Round ${n.youCount} of ${MAX_ROUNDS}`}</T>
           </View>
           <T display s={21} w={800} ls={-0.03} style={styles.mt6}>{title}</T>
           <T s={12.5} c={colors.ink600} style={styles.mt4}>
-            {n.waiting ? <>Builtglory's pricing team usually replies within 24 hours.</>
-              : closed === 'declined' ? 'You declined the offer. Your listing has been withdrawn. Documents remain safe in your account.'
-              : n.cur.accepted ? 'Builtglory has agreed to your counter-offer. Accept to confirm the deal.'
+            {waiting ? <>Builtglory's pricing team usually replies within 24 hours.</>
+              : agreed ? 'Builtglory will confirm the deal and share the term sheet. You will be notified here.'
+              : closed === 'declined' ? 'You declined the offer. Your listing stays open; your advisor may send a revised offer.'
+              : !actionable ? 'This offer is no longer open. Talk to your advisor for the latest offer.'
               : n.cur.final ? 'This is Builtglory\'s final offer. You can accept it or decline.'
               : n.youCount === 0 ? `Accept the offer or send a counter-offer. You can counter up to ${MAX_ROUNDS} times.`
               : 'Builtglory has revised its offer. Accept it, or send one more counter-offer.'}
           </T>
-          {!n.waiting && !closed && (
+          {!waiting && !closed && (
             <View style={styles.offerBox}>
-              <T s={11} w={700} upper ls={0.08} c={colors.ink400}>{n.cur.accepted ? 'Agreed price' : 'Current offer'}</T>
-              <T display num s={30} w={800} lh={1.25}>{formatINR(n.cur.amount)}</T>
+              <T s={11} w={700} upper ls={0.08} c={colors.ink400}>{agreed ? 'Agreed price' : 'Current offer'}</T>
+              <T display num s={30} w={800} lh={1.25}>{formatINR(offerAmount)}</T>
               {l.price ? <T s={12} c={colors.ink500}>Your expected price: <T num w={700}>{formatINR(l.price)}</T></T> : null}
             </View>
           )}
@@ -301,7 +323,7 @@ export function NegotiationStatusScreen({ go, back, ctx }: ScreenProps) {
                 </FadeIn>
               );
             })}
-            {n.waiting && (
+            {waiting && (
               <View style={styles.bubbleRow}>
                 <View style={[styles.bubbleBg, styles.typing]}><TypingDots /></View>
               </View>
@@ -322,19 +344,24 @@ export function OfferAcceptedScreen({ go, ctx }: ScreenProps) {
   if (!l) return null;
   const n = negoOf(l);
   const price = l.finalPrice || n.cur.amount;
+  const confirmed = sellStage(l) >= 8;
   return (
     <Screen
       fill
       footer={
         <BottomBar style={styles.gap8}>
-          <Btn full iconRight="arrow-right" onPress={() => go('dealConfirmed', { lid: l.id })}>Continue to deal confirmation</Btn>
-          <Btn full variant="outline" icon="list-checks" onPress={() => go('listingDetail', { lid: l.id })}>View listing status</Btn>
+          {confirmed ? <Btn full iconRight="arrow-right" onPress={() => go('dealConfirmed', { lid: l.id })}>Continue to deal confirmation</Btn> : null}
+          <Btn full variant={confirmed ? 'outline' : 'primary'} icon="list-checks" onPress={() => go('listingDetail', { lid: l.id })}>View listing status</Btn>
         </BottomBar>
       }>
       <View style={styles.accepted}>
         <View style={styles.center}><StatusHero icon="handshake" tone="success" /></View>
-        <FadeIn><T display s={24} w={800} ls={-0.03} align="center" style={styles.mt20}>Offer accepted</T></FadeIn>
-        <FadeIn><T s={13.5} c={colors.ink500} align="center" style={styles.acceptedSub}>You and Builtglory have agreed on a price{n.youCount ? ` after ${n.youCount} ${n.youCount === 1 ? 'round' : 'rounds'} of negotiation` : ''}.</T></FadeIn>
+        <FadeIn><T display s={24} w={800} ls={-0.03} align="center" style={styles.mt20}>{confirmed ? 'Deal confirmed' : 'Offer accepted'}</T></FadeIn>
+        <FadeIn><T s={13.5} c={colors.ink500} align="center" style={styles.acceptedSub}>
+          {confirmed
+            ? `You and Builtglory have agreed on a price${n.youCount ? ` after ${n.youCount} ${n.youCount === 1 ? 'round' : 'rounds'} of negotiation` : ''}.`
+            : 'Builtglory has your acceptance and will confirm the deal. You will be notified here.'}
+        </T></FadeIn>
         <FadeIn style={styles.receipt}>
           <View style={styles.receiptHead}>
             <T s={11} w={700} upper ls={0.08} c={colors.emerald700} align="center">Agreed sale price</T>

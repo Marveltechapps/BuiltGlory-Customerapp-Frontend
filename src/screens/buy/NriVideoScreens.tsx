@@ -14,7 +14,6 @@ import type { ScreenProps } from '../../navigation/types';
 import * as visits from '../../services/visits.service';
 import { colors } from '../../theme';
 import { errorMessage } from '../../utils/errorMessage';
-import { formatINR } from '../../utils/format';
 import { useResolvedProperty } from '../../utils/useResolvedProperty';
 
 const LANGS: [string, string][] = [['English', 'English'], ['Tamil', 'Tamil'], ['Hindi', 'Hindi'], ['Kannada', 'Kannada']];
@@ -139,7 +138,6 @@ export function NRIVideoCallScreen({ go, back, ctx }: ScreenProps) {
           <View style={styles.flex1}>
             <T s={13} w={600} truncate>{p.title}</T>
             <T s={11} c={colors.ink500} truncate>{p.location}</T>
-            <T s={12} w={700} c={colors.brand600}>{formatINR(p.price)}</T>
           </View>
         </View>
         <View style={styles.mb16}>

@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { gradients } from '../theme';
-import { isPhotoUrl, photoFor } from '../utils/photos';
+import { isPhotoUrl } from '../utils/photos';
 
 const PALETTES: [string, string][] = [
   ['#60A5FA', '#3B82F6'],
@@ -21,16 +21,16 @@ const fade = (hex: string) => {
 };
 
 export interface PhotoPlaceholderProps {
-  /** Seeds the gradient and the sample photo. A photo URL here is shown as the photo. */
+  /** Seeds the gradient when no listing photo is available. A photo URL here is shown as the photo. */
   tag?: string;
   gradient?: [string, string];
   height?: DimensionValue;
   style?: StyleProp<ViewStyle>;
   children?: React.ReactNode;
-  /** The listing's own photo; without it the tag picks a sample photo. */
+  /** The listing's own photo; without it a gradient placeholder is shown. */
   src?: string;
   noPhoto?: boolean;
-  /** Requested width (bundled sample photos come in one size; kept for call sites). */
+  /** Requested width (kept for call sites). */
   w?: number;
   /** Hide the bottom shade (the design always draws it). */
   noShade?: boolean;
@@ -38,13 +38,13 @@ export interface PhotoPlaceholderProps {
 
 /**
  * Property photo with a seeded gradient behind it. The photo fades in when it
- * loads; if it fails, the gradient and a hill silhouette stay.
+ * loads; if it fails or is missing, the gradient and a hill silhouette stay.
  */
 export function PhotoPlaceholder({ tag = '', gradient, height, style, children, src, noPhoto, noShade }: PhotoPlaceholderProps) {
   const seed = tag.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
   const [c1, c2] = gradient ?? PALETTES[seed % PALETTES.length];
   const uri = src || (isPhotoUrl(tag) ? tag : undefined);
-  const photo = noPhoto ? null : uri ? { uri } : photoFor(tag);
+  const photo = noPhoto || !uri ? null : { uri };
   const photoKey = uri || tag;
   // Remember which photo failed, so a new photo in the same slot gets its own try.
   const [failed, setFailed] = useState<string | null>(null);

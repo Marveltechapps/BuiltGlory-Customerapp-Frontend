@@ -77,7 +77,11 @@ export interface PropertySpecsApi {
   unitNo?: string;
   furnishing?: string;
   propertyAge?: string;
-  parking?: number;
+  parking?: number | string;
+  builderName?: string;
+  area?: number | string | null;
+  /** Any other Master Sheet column (the backend keeps every sheet spec key). */
+  [key: string]: unknown;
 }
 
 export interface PropertyMediaApi {
@@ -85,6 +89,7 @@ export interface PropertyMediaApi {
   photos?: string[];
   videoUrl?: string | null;
   droneImageUrl?: string | null;
+  droneVideoUrl?: string | null;
   tour3dUrl?: string | null;
   floorPlanUrl?: string | null;
 }
@@ -120,6 +125,7 @@ export interface PropertyApi {
   isUpcoming?: boolean;
   isVerified?: boolean;
   verified?: boolean;
+  verification?: { isVerified?: boolean } | null;
   launchDate?: string | null;
   price: number;
   isNegotiable?: boolean;

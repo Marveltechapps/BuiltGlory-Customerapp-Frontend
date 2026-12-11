@@ -1,17 +1,14 @@
 // Buyer / seller journey state, buy filters and the compare list (the design's
-// journey-store.jsx). The design persists this in localStorage; here it lives in
-// memory for the session, since the app has no persistence layer.
+// journey-store.jsx). It lives in memory; on launch it is rebuilt from the API
+// (buyerDealSync: open enquiries and sales deals), so the server stays the source of truth.
 import { useEffect, useState } from 'react';
 import type { Property } from '../types/property';
 import { NRI_PLAN_LABEL, type NriChoice } from '../config/buyContent';
 import { getCachedProperty } from '../utils/propertyCache';
 import { readJson, writeJson } from '../utils/storage';
 
-/** Legacy prototype cadence; API-driven sell listings ignore this for stage progress. */
-export const J_AUTO = 6000;
-
 export const BUY_STAGES: [string, string][] = [
-  ['submitted', 'Enquiry submitted'], ['call', 'Advisor call'], ['visit', 'Site visit'], ['deal', 'Deal confirmed'],
+  ['submitted', 'Enquiry submitted'], ['call', 'Advisor call'], ['visit', 'Site visit'], ['deal', 'Price agreement'],
   ['docs', 'Documents shared'], ['kyc', 'KYC & verification'], ['token', 'Token payment'], ['method', 'Payment method'],
   ['registration', 'Registration'], ['completed', 'Completed'],
 ];
@@ -125,31 +122,15 @@ export function useJ(): JourneyState {
   return s;
 }
 
-/** Re-render every `ms` while `on` (for time-based stage progress). */
-export function useTick(on: boolean, ms = 1000) {
-  const [, f] = useState(0);
-  useEffect(() => {
-    if (!on) return;
-    const t = setInterval(() => f(x => x + 1), ms);
-    return () => clearInterval(t);
-  }, [on, ms]);
-}
-
 // ─── Buyer records ───────────────────────────────────────────
 export const jBuy = (pid?: string | null): BuyRecord | undefined => J.buys.find(b => b.pid === pid && !b.cancelled);
 
-export const buyStage = (b?: BuyRecord | null): number => {
-  if (!b) return -1;
-  let s = b.stage;
-  if (s === 1 && b.enquiry && Date.now() - b.enquiry.at > J_AUTO) s = 2;
-  return s;
-};
+/** Tracker step; the advisor-call step completes only when a visit is booked or Builtglory moves the deal. */
+export const buyStage = (b?: BuyRecord | null): number => (b ? b.stage : -1);
 
 export const buyStepTime = (b: BuyRecord, k: number): number | null => {
   const key = BUY_STAGES[k][0];
-  if (b.at && b.at[key]) return b.at[key];
-  if (key === 'call' && b.enquiry && buyStage(b) > 1) return b.enquiry.at + J_AUTO;
-  return null;
+  return (b.at && b.at[key]) || null;
 };
 
 export const jUpsertBuy = (pid: string, patch: Partial<BuyRecord> | ((b: BuyRecord) => Partial<BuyRecord>)) => jSet(s => {
@@ -161,10 +142,12 @@ export const jUpsertBuy = (pid: string, patch: Partial<BuyRecord> | ((b: BuyReco
   return { ...s, buys, activeBuy: pid };
 });
 
+/** Buyer-side progress (documents reviewed, KYC submitted); capped by the admin's deal stage. */
 export const jAdvanceBuy = (pid: string, to: number) => jUpsertBuy(pid, b => {
+  const target = Math.min(to, buyCeiling(b));
   const at = { ...b.at };
-  for (let k = 0; k < to && k < BUY_STAGES.length; k++) if (!at[BUY_STAGES[k][0]]) at[BUY_STAGES[k][0]] = buyStepTime(b, k) || Date.now();
-  return { stage: Math.max(buyStage(b), to), at };
+  for (let k = 0; k < target && k < BUY_STAGES.length; k++) if (!at[BUY_STAGES[k][0]]) at[BUY_STAGES[k][0]] = buyStepTime(b, k) || Date.now();
+  return { stage: Math.max(buyStage(b), target), at };
 });
 
 export const jEnquire = (p: Property, info: Record<string, any>) => jUpsertBuy(p.id, b => ({
@@ -192,9 +175,90 @@ export const jScheduleVisit = (
   at: { ...b.at, submitted: b.at.submitted || Date.now(), call: b.at.call || buyStepTime(b, 1) || Date.now() },
 }));
 
-export const jCompleteVisit = (pid: string) => {
-  jUpsertBuy(pid, b => ({ visit: b.visit ? { ...b.visit, status: 'completed', doneAt: Date.now() } : b.visit }));
-  jAdvanceBuy(pid, 3);
+/** An open enquiry the API reports (GET /me/buy-enquiries); restores the journey after an app restart. */
+export interface ServerBuyEnquiry {
+  enquiryId: string;
+  referenceId?: string;
+  submittedAt: number;
+  visit?: { visitId: string; ref: string; date: string; slot: string; status: Visit['status'] } | null;
+}
+
+/** Adds or refreshes the enquiry part of a buy journey without moving it past what the server allows. */
+export const jSyncBuyEnquiry = (pid: string, enquiry: ServerBuyEnquiry) => jSet(s => {
+  const i = s.buys.findIndex(b => b.pid === pid && !b.cancelled);
+  const base: BuyRecord = i >= 0 ? s.buys[i] : { id: jRef('BG'), pid, stage: 0, at: {}, docsViewed: {}, created: enquiry.submittedAt };
+  const at: Record<string, number> = { ...base.at, submitted: base.at.submitted || enquiry.submittedAt };
+  const next: BuyRecord = {
+    ...base,
+    enquiry: { ...(base.enquiry || {}), at: base.enquiry?.at || enquiry.submittedAt, enquiryId: enquiry.enquiryId, referenceId: enquiry.referenceId },
+    at,
+    stage: Math.max(base.stage, 1),
+  };
+  if (enquiry.visit) {
+    next.visit = {
+      ...(base.visit || { at: Date.now(), rescheduled: false }),
+      date: enquiry.visit.date,
+      slot: enquiry.visit.slot,
+      ref: enquiry.visit.ref,
+      visitId: enquiry.visit.visitId,
+      status: enquiry.visit.status,
+    };
+    if (enquiry.visit.status !== 'cancelled') {
+      next.stage = Math.max(next.stage, Math.min(2, buyCeiling(base)));
+      if (!at.call) at.call = at.submitted;
+    }
+  }
+  const buys = [...s.buys];
+  if (i >= 0) buys[i] = next; else buys.unshift(next);
+  return { ...s, buys };
+});
+
+/** The buyer's sales deal as the API reports it (GET /me/deals). */
+export interface ServerBuyDeal {
+  dealId: string;
+  stage: string;
+  tokenPaid: boolean;
+}
+
+// [lowest, highest] tracker step each admin-controlled deal stage allows. Steps inside a range
+// (documents, KYC, token submission) are the buyer's own; nothing can pass the admin's stage.
+const SERVER_BUY_RANGE: Record<string, [number, number]> = {
+  active_leads: [0, 2],
+  re_engagement: [0, 2],
+  site_visits: [2, 2],
+  negotiation: [3, 3],
+  token_payment: [4, 6],
+  full_payment: [8, 8],
+  stage_payment: [8, 8],
+  interior_design: [8, 8],
+  documentation: [8, 8],
+  closed: [9, 9],
+};
+
+/** Align a buy journey with its server deal; the server stage always wins. */
+export const jSyncBuyDeal = (pid: string, deal: ServerBuyDeal) => jSet(s => {
+  const i = s.buys.findIndex(b => b.pid === pid && !b.cancelled);
+  const base: BuyRecord = i >= 0 ? s.buys[i] : { id: jRef('BG'), pid, stage: 0, at: {}, docsViewed: {}, created: Date.now() };
+  const range = deal.stage === 'token_payment' && deal.tokenPaid ? [8, 8] : SERVER_BUY_RANGE[deal.stage];
+  const next: BuyRecord = { ...base, dealId: deal.dealId, serverStage: deal.stage, tokenPaid: deal.tokenPaid };
+  if (deal.stage === 'lost') {
+    Object.assign(next, { cancelled: true, cancelReason: 'Closed by Builtglory', cancelledAt: base.cancelledAt || Date.now() });
+  } else if (range) {
+    const to = Math.min(range[1], Math.max(range[0], buyStage(base)));
+    const at = { ...base.at };
+    for (let k = 0; k < to && k < BUY_STAGES.length; k++) if (!at[BUY_STAGES[k][0]]) at[BUY_STAGES[k][0]] = buyStepTime(base, k) || Date.now();
+    Object.assign(next, { stage: to, at });
+  }
+  const buys = [...s.buys];
+  if (i >= 0) buys[i] = next; else buys.unshift(next);
+  return { ...s, buys };
+});
+
+/** Highest tracker step the buyer may reach on their own, given the synced server deal. */
+export const buyCeiling = (b?: BuyRecord | null): number => {
+  if (!b?.serverStage) return 2;
+  if (b.serverStage === 'token_payment' && b.tokenPaid) return 8;
+  return SERVER_BUY_RANGE[b.serverStage]?.[1] ?? 2;
 };
 
 export const jCancelBuy = (pid: string, reason: string) => jSet(s => ({
@@ -305,11 +369,8 @@ export const nriNoteOf = (b?: BuyRecord | null): string => {
 };
 
 // ─── Buy filters ─────────────────────────────────────────────
-/** Budget slider max, in lakhs (₹10 Cr). */
-export const BF_MAX = 1000;
 export interface BuyFilters {
   types: string[];
-  budget: [number, number];
   area: [number, number];
   bhk: (number | string)[];
   sort: string;
@@ -320,10 +381,10 @@ export interface BuyFilters {
   /** Verified listings only. */
   verified?: boolean;
 }
-// Web parity: locality/project search, max price (to ₹10 Cr), beds 1–5+, home type, amenities, verified only, senior-friendly.
-export const BF_DEFAULT: BuyFilters = { types: [], budget: [10, BF_MAX], area: [0, 4000], bhk: [], sort: 'relevance', location: '', senior: false, amenities: [], verified: false };
+// Web parity: locality/project search, beds 1–5+, home type, amenities, verified only, senior-friendly (no price filter or sort: prices are not shown).
+export const BF_DEFAULT: BuyFilters = { types: [], area: [0, 4000], bhk: [], sort: 'relevance', location: '', senior: false, amenities: [], verified: false };
 export const BF_AMENITIES = ['Lift', 'Gym', 'Pool', 'Parking', 'Security', 'Power Backup'];
-export const BF_SORTS: [string, string][] = [['relevance', 'Relevance'], ['price-asc', 'Price (low to high)'], ['price-desc', 'Price (high to low)'], ['area', 'Largest area']];
+export const BF_SORTS: [string, string][] = [['relevance', 'Relevance'], ['newest', 'Newest first'], ['area', 'Largest area']];
 
 const LIFT_RE = /\b(lift|elevator)s?\b/i;
 const GROUND_RE = /^(g|ground|0)\b/i;
@@ -390,20 +451,17 @@ export const searchBuy = (go: BuyGo, q: string) => {
 
 /** Filters behind the "More" pill: amenities, verified only, senior-friendly. */
 export const bfMoreCount = (f: BuyFilters) => (f.amenities || []).length + (f.verified ? 1 : 0) + (f.senior ? 1 : 0);
-export const bfCount = (f: BuyFilters) => f.types.length + f.bhk.length + bfMoreCount(f) + (f.budget[1] < BF_MAX ? 1 : 0) + (f.location.trim() ? 1 : 0);
+export const bfCount = (f: BuyFilters) => f.types.length + f.bhk.length + bfMoreCount(f) + (f.location.trim() ? 1 : 0);
 
 export const applyBF = (list: Property[], f: BuyFilters, typeLabel: (t: string) => string = t => t): Property[] => {
   const q = f.location.trim().toLowerCase();
   const r = list.filter(p =>
     (!f.types.length || f.types.includes(p.type)) &&
-    p.price >= f.budget[0] * 1e5 && (f.budget[1] >= BF_MAX || p.price <= f.budget[1] * 1e5) &&
     (!f.bhk.length || f.bhk.some(b => (b === '5+' ? p.bhk >= 5 : p.bhk === b))) &&
     (!f.senior || isSeniorFriendly(p)) &&
     (!f.verified || p.verified) &&
     (!(f.amenities || []).length || f.amenities.every(a => (p.amenities || []).some(x => x.toLowerCase() === a.toLowerCase()))) &&
     (!q || [p.title, p.location, p.city, typeLabel(p.type)].join(' ').toLowerCase().includes(q)));
-  if (f.sort === 'price-asc') r.sort((a, b) => a.price - b.price);
-  if (f.sort === 'price-desc') r.sort((a, b) => b.price - a.price);
   if (f.sort === 'area') r.sort((a, b) => b.area - a.area);
   return r;
 };

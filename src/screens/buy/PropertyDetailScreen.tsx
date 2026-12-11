@@ -1,8 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Rect } from 'react-native-svg';
-import { mapProperties } from '../../api/mappers';
+import { mapProperties, mapPropertyTypeId } from '../../api/mappers';
 import { Icon } from '../../components/icons/Icon';
 import { BytesPanel } from '../../components/journey/BuyPanels';
 import { DockBar } from '../../components/layout/AppScreen';
@@ -19,26 +18,20 @@ import { buzz, Press } from '../../components/ui/Press';
 import { T } from '../../components/ui/T';
 import { Toast } from '../../components/ui/Toast';
 import { bytesFor } from '../../config/buyContent';
-import { PROPERTY_TYPES, SPECS } from '../../config/sampleData';
+import { PROPERTY_TYPES, SPECS } from '../../config/catalog';
 import { getJ, jToggleCompare } from '../../context/journeyStore';
 import type { ScreenProps } from '../../navigation/types';
 import * as properties from '../../services/properties.service';
 import { colors } from '../../theme';
 import type { Property } from '../../types/property';
-import { formatINR, groupIN } from '../../utils/format';
+import { groupIN } from '../../utils/format';
 import { mapsUrl, openUrl } from '../../utils/links';
 import { galleryFor } from '../../utils/photos';
 import { cacheProperties } from '../../utils/propertyCache';
 import { useResolvedProperty } from '../../utils/useResolvedProperty';
 
-/** Indicative EMI: 80% loan, 8.5% p.a., 20 years. */
-export const emiOf = (price: number) => {
-  const P = price * 0.8, r = 0.085 / 12, n = 240;
-  return Math.round((P * r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1));
-};
 const AMEN_ICON: Record<string, string> = Object.fromEntries(SPECS.map(x => [x.label.toLowerCase(), x.icon]));
 const DETAIL_TABS: [string, string][] = [['overview', 'Overview'], ['facts', 'Facts & features'], ['amenities', 'Amenities'], ['floor', 'Floor plans'], ['location', 'Location'], ['similar', 'Similar homes']];
-const PLANS: [string, string][] = [['Plan 1', '#34D399,#10B981'], ['Plan 2', '#FBBF24,#F59E0B'], ['Plan 3', '#FB7185,#EC4899']];
 const TABS_H = 44;
 
 function H2({ children }: { children: React.ReactNode }) {
@@ -81,7 +74,7 @@ function PhotoViewer({ p, gallery, index, onIndex, onClose }: { p: Property; gal
   );
 }
 
-/** B-04 Property detail (web parity): 1 large + 4 small photos · price header · pinned section tabs · sticky contact bar. */
+/** B-04 Property detail (web parity): 1 large + 4 small photos · title header · pinned section tabs · sticky contact bar. */
 export function PropertyDetailScreen({ go, back, ctx, fav, toggleFav }: ScreenProps) {
   const { property: p, loading, error } = useResolvedProperty(ctx);
   const insets = useSafeAreaInsets();
@@ -100,16 +93,21 @@ export function PropertyDetailScreen({ go, back, ctx, fav, toggleFav }: ScreenPr
     if (p?.soldOut) go('soldOut', { p });
   }, [p, go]);
 
-  // Similar homes: same type first, then others.
+  // Similar homes (web useSimilarProperties): same type from the API first, then any type.
   const pid = p?.id;
   const ptype = p?.type;
   useEffect(() => {
     if (!pid) return;
     const ac = new AbortController();
-    properties.listProperties({ limit: 20, page: 1 }, ac.signal)
-      .then(res => {
+    Promise.all([
+      ptype ? properties.listProperties({ type: mapPropertyTypeId(ptype), limit: 8, page: 1 }, ac.signal) : Promise.resolve({ items: [] }),
+      properties.listProperties({ limit: 20, page: 1 }, ac.signal),
+    ])
+      .then(([same, any]) => {
         if (ac.signal.aborted) return;
-        const list = mapProperties(res.items).filter(x => x.id !== pid && x.badge !== 'Sold');
+        const seen = new Set<string>();
+        const list = mapProperties([...same.items, ...any.items].filter(x => !seen.has(x._id) && !!seen.add(x._id)))
+          .filter(x => x.id !== pid && x.badge !== 'Sold');
         cacheProperties(list);
         setSimilar([...list.filter(x => x.type === ptype), ...list.filter(x => x.type !== ptype)].slice(0, 4));
       })
@@ -144,8 +142,8 @@ export function PropertyDetailScreen({ go, back, ctx, fav, toggleFav }: ScreenPr
   const tabs: [string, string][] = [DETAIL_TABS[0], ...(bytes ? [['why', bytes.why] as [string, string]] : []), ...DETAIL_TABS.slice(1)];
   const highlights: [string, string, string][] = [
     ['home', 'Type', typeLabel], ['bed-double', 'Configuration', p.bhk > 0 ? `${p.bhk} BHK` : '—'],
-    ['ruler', 'Built-up area', `${groupIN(p.area)} sqft`], ['building', 'Floor', p.floor || '—'],
-    ['compass', 'Facing', p.facing || '—'], ['trending-up', 'Price per sqft', p.sqftPrice ? formatINR(p.sqftPrice) : '—'],
+    ['ruler', 'Area', p.area > 0 ? `${groupIN(p.area)} sqft` : '—'], ['building', 'Floor', p.floor || '—'],
+    ['compass', 'Facing', p.facing || '—'], ['map-pin', 'Locality', p.location || p.city || '—'],
   ];
   // Facts & features: the listing's own details from the API.
   const facts: [string, string][] = ([
@@ -159,7 +157,7 @@ export function PropertyDetailScreen({ go, back, ctx, fav, toggleFav }: ScreenPr
     ['Age of property', p.propertyAge || null],
     ['Parking', p.parking != null ? String(p.parking) : null],
     ['Builder', p.builder || null],
-    ['Price', p.negotiable ? 'Negotiable' : 'Fixed'],
+    ['Reference', p.referenceId || null],
   ] as [string, string | null][]).filter((x): x is [string, string] => !!x[1]);
   const inCompare = getJ().compare.includes(p.id);
   const hasCoords = typeof p.latitude === 'number' && typeof p.longitude === 'number';
@@ -242,23 +240,21 @@ export function PropertyDetailScreen({ go, back, ctx, fav, toggleFav }: ScreenPr
           </Grid>}
         </View>
 
-        {/* Header: price, beds, sqft, address, status, EMI, negotiable */}
+        {/* Header: title, beds, sqft, address, status (prices are not shown) */}
         <View style={styles.header}>
-          <View style={styles.priceRow}>
-            <T num s={30} w={800} lh={1.05}>{formatINR(p.price)}</T>
-            <View style={styles.bedsRow}>
+          <T display s={24} w={800} lh={1.2} ls={-0.02} accessibilityRole="header">{p.title}</T>
+          {(p.bhk > 0 || p.area > 0) && (
+            <View style={[styles.bedsRow, styles.mt8]}>
               {p.bhk > 0 && <T s={13}><T s={19} w={800}>{p.bhk}</T> beds</T>}
-              <T s={13}><T s={19} w={800}>{groupIN(p.area)}</T> sqft</T>
+              {p.area > 0 && <T s={13}><T s={19} w={800}>{groupIN(p.area)}</T> sqft</T>}
             </View>
-          </View>
-          <T s={14} style={styles.mt8}>{p.title}{p.flatNo && p.flatNo !== '—' ? ` · ${p.flatNo}` : ''}{place ? `, ${place}` : ''}</T>
+          )}
+          {(place || (p.flatNo && p.flatNo !== '—')) ? <T s={14} c={colors.ink700} style={styles.mt8}>{[p.flatNo && p.flatNo !== '—' ? p.flatNo : '', place].filter(Boolean).join(', ')}</T> : null}
           <View style={styles.statusRow}>
             <View style={styles.row6}>
               <View style={[styles.statusDot, { backgroundColor: up ? colors.amber500 : colors.rose600 }]} />
               <T s={13} w={700}>{up ? 'Upcoming launch' : `${typeLabel} for sale`}</T>
             </View>
-            <T s={13} c={colors.ink700}>Est. EMI: <T w={700} c={colors.ink900}>₹ {groupIN(emiOf(p.price))}/mo</T></T>
-            <T s={13} c={colors.ink700}>{p.negotiable ? 'Price negotiable' : 'Fixed price'}</T>
           </View>
         </View>
 
@@ -338,18 +334,12 @@ export function PropertyDetailScreen({ go, back, ctx, fav, toggleFav }: ScreenPr
 
         <View {...sec('floor')} style={styles.sectionGap}>
           <H2>{'Floor plans'}</H2>
-          <Grid cols={3} gap={8}>
-            {PLANS.map(([f, grad]) => (
-              <Press key={f} onPress={() => go('floorPlan', { p })} accessibilityLabel={`Open ${f}`} style={[styles.plan, { experimental_backgroundImage: `linear-gradient(135deg, ${grad})` }]}>
-                <Svg viewBox="0 0 200 140" width="60%" height="60%" opacity={0.8}>
-                  <Rect x={10} y={10} width={120} height={80} fill="none" stroke="#fff" strokeWidth={3} />
-                  <Rect x={130} y={10} width={60} height={50} fill="none" stroke="#fff" strokeWidth={3} />
-                  <Rect x={130} y={60} width={60} height={30} fill="none" stroke="#fff" strokeWidth={3} />
-                </Svg>
-                <View style={styles.planLabel}><T s={11} w={700} c={colors.white}>{f}</T></View>
-              </Press>
-            ))}
-          </Grid>
+          {p.floorPlanUrl ? (
+            <Press onPress={() => go('floorPlan', { p })} accessibilityLabel="Open floor plan" style={styles.planImgWrap}>
+              <PhotoPlaceholder tag={p.id} src={p.floorPlanUrl} height={180} noShade />
+              <View style={styles.planLabel}><T s={11} w={700} c={colors.white}>Floor plan</T></View>
+            </Press>
+          ) : <T s={13.5} c={colors.ink500}>The floor plan for this listing has not been shared yet.</T>}
         </View>
 
         <View {...sec('location')} style={styles.sectionGap}>
@@ -459,7 +449,6 @@ const styles = StyleSheet.create({
   small: { borderRadius: 6, overflow: 'hidden' },
   seeAll: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   header: { paddingHorizontal: 16, marginTop: 16 },
-  priceRow: { flexDirection: 'row', alignItems: 'flex-end', flexWrap: 'wrap', columnGap: 20, rowGap: 4 },
   bedsRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 16 },
   statusRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 4, marginTop: 8 },
   statusDot: { width: 10, height: 10, borderRadius: 9999 },
@@ -476,7 +465,7 @@ const styles = StyleSheet.create({
   factVal: { flexShrink: 1 },
   linkRow: { marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
   amen: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  plan: { aspectRatio: 4 / 3, borderRadius: 8, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  planImgWrap: { borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: colors.ink200 },
   planLabel: { position: 'absolute', bottom: 6, left: 6, backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   locBox: { height: 220, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: colors.ink200 },
   homePinWrap: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 40, alignItems: 'center', justifyContent: 'center' },

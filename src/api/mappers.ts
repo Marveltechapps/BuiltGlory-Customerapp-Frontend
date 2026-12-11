@@ -1,7 +1,7 @@
 import type { Property } from '../types/property';
 import type { PropertyApi, PropertyTypeEnum } from './types';
 
-/** UI catalog ids (sampleData PROPERTY_TYPES) ↔ backend enum values. */
+/** UI catalog ids (PROPERTY_TYPES) ↔ backend enum values. */
 const UI_TO_API_TYPE: Record<string, PropertyTypeEnum> = {
   plot: 'plot',
   apartment: 'apartment',
@@ -123,30 +123,39 @@ function mapRating(r: PropertyApi['rating']): number {
   return avg > 0 ? Math.round(avg * 10) / 10 : 0;
 }
 
+/** Positive number from a sheet value such as 1200 or "1,200 sqft"; 0 otherwise. */
+function sheetNumber(v: unknown): number {
+  const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(/[^\d.]/g, ''));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+const link = (v: string | null | undefined) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+
 export function mapProperty(api: PropertyApi): Property {
   const specs = api.specs || {};
   const address = api.address || {};
   const media = api.media || {};
   const metrics = api.metrics || {};
-  const area = Number(specs.builtUpArea || specs.plotArea || specs.carpetArea || 0) || 0;
+  // Same order as the web app's propertyArea: built-up, carpet, plot, then a plain area column.
+  const area = sheetNumber(specs.builtUpArea) || sheetNumber(specs.carpetArea) || sheetNumber(specs.plotArea) || sheetNumber(specs.area);
   const price = Number(api.price) || 0;
   // Same order as the web app: the cover leads when it is not already one of the photos.
   const ownPhotos = (media.photos || []).filter(Boolean);
   const photos = media.coverPhoto && !ownPhotos.includes(media.coverPhoto) ? [media.coverPhoto, ...ownPhotos] : ownPhotos;
 
-  const verified =
-    Boolean(api.isVerified ?? api.verified) || api.status === 'available';
+  // Legal verification set by the Builtglory team (web isVerified; backs the `verified=true` list filter).
+  const verified = api.isVerified === true || api.verification?.isVerified === true;
 
   return {
     id: api._id,
     title: api.title || '',
     price,
     type: mapPropertyTypeToUi(api.type || ''),
-    bhk: Number(specs.bhk) || 0,
+    bhk: sheetNumber(specs.bhk),
     area,
     floor: formatFloor(specs.floor, specs.totalFloors),
     flatNo: specs.unitNo ? String(specs.unitNo) : '—',
-    location: address.locality || '',
+    location: address.locality || address.line1 || '',
     city: address.city || '',
     latitude: typeof address.latitude === 'number' ? address.latitude : null,
     longitude: typeof address.longitude === 'number' ? address.longitude : null,
@@ -159,7 +168,7 @@ export function mapProperty(api: PropertyApi): Property {
     posted: relativeFrom(api.createdAt),
     rating: mapRating(api.rating),
     sqftPrice: area > 0 ? Math.round(price / area) : 0,
-    builder: api.builder || '',
+    builder: api.builder || (typeof specs.builderName === 'string' ? specs.builderName : ''),
     desc: api.description || '',
     badge: badgeFor(api),
     launchDate: api.launchDate || undefined,
@@ -173,6 +182,16 @@ export function mapProperty(api: PropertyApi): Property {
     highlights: api.highlights?.length ? api.highlights : undefined,
     offer: mapOffer(api.offer, price),
     nearbyPlaces: api.nearbyPlaces?.length ? api.nearbyPlaces : undefined,
+    referenceId: api.referenceId || undefined,
+    status: api.status || undefined,
+    featured: Boolean(api.isFeatured),
+    specs,
+    advantages: api.advantages || undefined,
+    videoUrl: link(media.videoUrl),
+    droneImageUrl: link(media.droneImageUrl),
+    droneVideoUrl: link(media.droneVideoUrl),
+    tour3dUrl: link(media.tour3dUrl),
+    floorPlanUrl: link(media.floorPlanUrl),
   };
 }
 

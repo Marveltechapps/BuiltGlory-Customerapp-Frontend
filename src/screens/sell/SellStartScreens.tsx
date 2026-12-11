@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '../../components/icons/Icon';
 import { TileMap } from '../../components/TileMap';
 import { locationFailureMessage, readLocation } from '../../utils/geolocation';
@@ -7,14 +7,13 @@ import { SellHeader, TextIn } from '../../components/journey/SellParts';
 import { DockBar } from '../../components/layout/AppScreen';
 import { Grid } from '../../components/layout/Grid';
 import { Screen } from '../../components/layout/Screen';
-import { PhotoPlaceholder } from '../../components/PhotoPlaceholder';
 import { PropertyTypeGrid } from '../../components/PropertyTypeGrid';
 import { Btn } from '../../components/ui/Btn';
 import { Field, Input } from '../../components/ui/Field';
 import { PopIn } from '../../components/ui/Motion';
 import { buzz, Press } from '../../components/ui/Press';
 import { T } from '../../components/ui/T';
-import { PROPERTY_TYPES } from '../../config/sampleData';
+import { PROPERTY_TYPES } from '../../config/catalog';
 import { useAuth } from '../../context/AuthContext';
 import { getSD, sdSet } from '../../context/sellStore';
 import type { ScreenProps } from '../../navigation/types';
@@ -52,20 +51,6 @@ export function SellTypeScreen({ go, back }: ScreenProps) {
             </Pressable>
           </View>
         </View>
-      </View>
-      <View style={styles.section}>
-        <T display s={14} w={600} style={styles.mb12}>Recently Sold on Builtglory</T>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.soldRail}>
-          {([['₹45L', 12], ['₹85L', 8], ['₹55L', 15]] as [string, number][]).map(([price, days], i) => (
-            <View key={i} style={styles.sold}>
-              <PhotoPlaceholder tag={'sold-' + i} height={72} />
-              <View style={styles.p8}>
-                <T s={13} w={700} c={colors.brand600}>{price}</T>
-                <T s={10.5} c={colors.ink600}>Sold in {days} days</T>
-              </View>
-            </View>
-          ))}
-        </ScrollView>
       </View>
       <View style={[styles.section, styles.mb24]}>
         <T display s={14} w={600} style={styles.mb12}>Why Sell with Builtglory?</T>
@@ -264,7 +249,6 @@ const styles = StyleSheet.create({
   mb8: { marginBottom: 8 },
   mb12: { marginBottom: 12 },
   mb24: { marginBottom: 24 },
-  p8: { padding: 8 },
   gap14: { gap: 14 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   head: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -274,8 +258,6 @@ const styles = StyleSheet.create({
   section: { paddingHorizontal: 16, marginTop: 20 },
   helpCard: { backgroundColor: colors.brand50, borderRadius: 12, padding: 16, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   call: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8 },
-  soldRail: { gap: 12, paddingBottom: 4 },
-  sold: { width: 130, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.ink200, borderRadius: 8, overflow: 'hidden' },
   why: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 9999 },
   form: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 112, gap: 16 },
   type: { height: 48, borderRadius: 12, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },

@@ -12,9 +12,33 @@ export type DealApi = {
   stageLabel?: string;
   progressPercent?: number;
   enquiryId?: string | null;
+  propertyId?: string | null;
+  tokenPaid?: boolean;
   sellRequestId?: string | null;
   updatedAt?: string;
   [key: string]: unknown;
+};
+
+export type BuyerDealOffer = {
+  offerId: string;
+  amount: number;
+  message?: string;
+  status: 'pending' | 'accepted' | 'rejected' | 'superseded';
+  createdAt?: string | null;
+  respondedAt?: string | null;
+  responseNotes?: string | null;
+};
+
+export type BuyerTokenPayment = {
+  _id: string;
+  referenceId?: string | null;
+  amount: number;
+  method?: string | null;
+  status: 'initiated' | 'pending' | 'verified' | 'rejected' | 'refunded' | string;
+  submittedAt?: string | null;
+  verifiedAt?: string | null;
+  rejectedAt?: string | null;
+  rejectionReason?: string | null;
 };
 
 export type BuyerDealDocument = {
@@ -61,6 +85,10 @@ export type BuyerDealDetailApi = {
   sourceEnquiryId?: string | null;
   registration?: BuyerDealRegistration | null;
   documents?: BuyerDealDocument[];
+  /** Builtglory price offers, newest last; the buyer answers the pending one. */
+  offers?: BuyerDealOffer[];
+  /** Latest token payment the buyer submitted for this deal. */
+  tokenPayment?: BuyerTokenPayment | null;
   lastActivityAt?: string | null;
 };
 
@@ -80,6 +108,18 @@ export async function getMyDeal(
   signal?: AbortSignal,
 ): Promise<BuyerDealDetailApi> {
   const { data } = await apiRequest<BuyerDealDetailApi>(`/me/deals/${dealId}`, { signal });
+  return data;
+}
+
+/** POST /me/deals/:id/offer-decision — accept or decline Builtglory's pending price offer. */
+export async function decideDealOffer(
+  dealId: string,
+  body: { offerId: string; decision: 'accepted' | 'rejected'; notes?: string },
+): Promise<BuyerDealDetailApi> {
+  const { data } = await apiRequest<BuyerDealDetailApi>(`/me/deals/${dealId}/offer-decision`, {
+    method: 'POST',
+    body,
+  });
   return data;
 }
 

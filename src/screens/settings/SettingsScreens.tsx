@@ -9,7 +9,7 @@ import { Grid } from '../../components/layout/Grid';
 import { Screen, TopBar } from '../../components/layout/Screen';
 import { Btn } from '../../components/ui/Btn';
 import { Toast } from '../../components/ui/Toast';
-import { FAQ_TOPICS } from '../../config/sampleData';
+import { FAQ_TOPICS } from '../../config/catalog';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../utils/useToast';
 import { Field, Input } from '../../components/ui/Field';
@@ -346,7 +346,7 @@ export function HelpFaqsScreen({ go, back }: ScreenProps) {
                   <View style={styles.topicIcon}><Icon name={t.icon} size={18} color="#1A6FFF" /></View>
                   <View style={styles.flex1}>
                     <T s={13} w={600} truncate>{t.label}</T>
-                    <T s={10.5} c={colors.ink500}>{faqs.filter(f => !f.category || f.category.toLowerCase().includes(t.id) || f.category.toLowerCase().includes(t.label.toLowerCase())).length || t.count} articles</T>
+                    <T s={10.5} c={colors.ink500}>{faqs.filter(f => !f.category || f.category.toLowerCase().includes(t.id) || f.category.toLowerCase().includes(t.label.toLowerCase())).length} articles</T>
                   </View>
                 </Pressable>
               ))}
@@ -574,12 +574,11 @@ export function AboutUsScreen({ go, back }: ScreenProps) {
   const phone = appConfig?.support?.phone || '+91 44 4000 8000';
   const email = appConfig?.support?.supportEmail || 'support@builtglory.com';
   const contactRows: [string, string, string, boolean][] = [
-    ['map-pin', 'Registered Office', '123 Tech Park, OMR, Adyar, Chennai 600020, India', false],
     ['mail', 'Email', email, true],
     ['phone', 'Phone', phone, true],
   ];
   const link = (label: string) => (
-    <Pressable key={label} onPress={() => go('termsOfUse')} style={({ pressed }) => [styles.linkRow, pressed && { backgroundColor: colors.ink50 }]}>
+    <Pressable key={label} onPress={() => go('termsOfUse', label === 'Privacy Policy' ? { slug: 'privacy-policy' } : undefined)} style={({ pressed }) => [styles.linkRow, pressed && { backgroundColor: colors.ink50 }]}>
       <T s={13} w={600}>{label}</T>
       <Icon name="chevron-right" size={16} color="#94A3B8" />
     </Pressable>

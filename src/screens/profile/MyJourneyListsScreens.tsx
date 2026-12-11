@@ -9,10 +9,11 @@ import { Badge } from '../../components/ui/Badge';
 import { Btn } from '../../components/ui/Btn';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { SegmentedSwipe } from '../../components/ui/Gestures';
-import { buzz, Press } from '../../components/ui/Press';
+import { Press } from '../../components/ui/Press';
 import { ProgressBar } from '../../components/ui/Progress';
 import { T } from '../../components/ui/T';
-import { BUY_STAGES, SELL_STAGES, buyStage, jCompleteVisit, jFind, nriNoteOf, sellStage, useJ, useTick } from '../../context/journeyStore';
+import { useBuyerDealSync } from '../../context/buyerDealSync';
+import { BUY_STAGES, SELL_STAGES, buyStage, jFind, nriNoteOf, sellStage, useJ } from '../../context/journeyStore';
 import type { ScreenProps } from '../../navigation/types';
 import { colors, elev, ring } from '../../theme';
 import { formatDayTime } from '../../utils/dates';
@@ -22,8 +23,8 @@ const cardShadow = elev.e1;
 
 /** P-07 My Enquiries */
 export function MyEnquiriesScreen({ go, back, onNav }: ScreenProps) {
+  useBuyerDealSync();
   const s = useJ();
-  useTick(s.buys.some(b => buyStage(b) === 1 && !b.cancelled), 1000);
   const [tab, setTab] = useState('all');
   const list = s.buys.filter(b => (tab === 'all' ? true : tab === 'cancelled' ? b.cancelled : tab === 'completed' ? !b.cancelled && buyStage(b) >= 9 : !b.cancelled && buyStage(b) < 9));
   return (
@@ -133,11 +134,10 @@ export function MyVisitsScreen({ go, back, onNav }: ScreenProps) {
               {up && (
                 <View style={[styles.row8, styles.mt12]}>
                   <Btn size="sm" variant="outline" flex onPress={() => go('rescheduleVisit', { p, date: v.date, slot: v.slot })}>Reschedule</Btn>
-                  <Btn size="sm" flex onPress={() => { jCompleteVisit(b.pid); buzz(12); }}>Mark visited</Btn>
                 </View>
               )}
-              {v.status === 'completed' && buyStage(b) === 3 && (
-                <Btn size="sm" full style={styles.mt12} iconRight="arrow-right" onPress={() => go('buyerDeal', { p })}>Continue to deal</Btn>
+              {buyStage(b) === 3 && (
+                <Btn size="sm" full style={styles.mt12} iconRight="arrow-right" onPress={() => go('buyerDeal', { p })}>View offer</Btn>
               )}
             </View>
           );
@@ -151,11 +151,12 @@ interface DealItem { id: string; role: 'Buying' | 'Selling'; title: string; pric
 
 /** P-04b My Deals (buyer and seller deals) */
 export function MyDealsScreen({ go, back, onNav }: ScreenProps) {
+  useBuyerDealSync();
   const s = useJ();
   const [tab, setTab] = useState('active');
   const buys: DealItem[] = s.buys.filter(b => !b.cancelled && buyStage(b) >= 3).map(b => {
     const p = jFind(b.pid), st = buyStage(b), done = st >= 9;
-    return p ? { id: b.id, role: 'Buying' as const, title: p.title, price: p.price, photo: p.images?.[0] || p.id, done, stage: done ? 'Completed' : BUY_STAGES[st][1], pct: Math.round((Math.min(st, 9) / 9) * 100), open: () => go('enquiryDetail', { p }) } : null;
+    return p ? { id: b.id, role: 'Buying' as const, title: p.title, price: 0, photo: p.images?.[0] || p.id, done, stage: done ? 'Completed' : BUY_STAGES[st][1], pct: Math.round((Math.min(st, 9) / 9) * 100), open: () => go('enquiryDetail', { p }) } : null;
   }).filter(Boolean) as DealItem[];
   const sells: DealItem[] = s.listings.filter(l => !l.rejected && sellStage(l) >= 8).map(l => {
     const st = sellStage(l), done = st >= 12;
@@ -187,7 +188,7 @@ export function MyDealsScreen({ go, back, onNav }: ScreenProps) {
                   <Badge color={d.done ? 'green' : 'brand'}>{d.stage}</Badge>
                 </View>
                 <View style={[styles.row8, styles.mt2, styles.center]}>
-                  <T num s={13} w={800} c={colors.brand700}>{formatINR(d.price)}</T>
+                  {d.price > 0 && <T num s={13} w={800} c={colors.brand700}>{formatINR(d.price)}</T>}
                   <View style={[styles.role, { backgroundColor: d.role === 'Buying' ? colors.brand50 : colors.amber50 }]}>
                     <T s={10} w={700} c={d.role === 'Buying' ? colors.brand700 : colors.amber700}>{d.role}</T>
                   </View>

@@ -16,7 +16,7 @@ import { T } from '../../components/ui/T';
 import { SELL_STEPS } from '../../config/myListings';
 import { deleteDraft, getDrafts, setDrafts, type Draft } from '../../context/draftStore';
 import { SELL_STAGES, jUpsertListing } from '../../context/journeyStore';
-import { sdSet } from '../../context/sellStore';
+import { sellResumeDraft } from '../../context/sellStore';
 import type { ScreenName, ScreenProps } from '../../navigation/types';
 import * as sellRequests from '../../services/sellRequests.service';
 import type { SellRequestApi } from '../../services/sellRequests.service';
@@ -57,8 +57,8 @@ function DraftCard({ d, go, onDelete }: { d: Draft; go: Go; onDelete: () => void
             <T s={12} w={700} c={colors.ink600}>Delete</T>
           </Press>
           <Press onPress={() => {
-            sdSet({ sellRequestId: d.id, draftId: d.id, type: d.type });
-            go(next[0] as ScreenName, { draft: d, type: d.type, sellRequestId: d.id, lid: d.id });
+            void sellResumeDraft(d.id, d.type).catch(() => undefined)
+              .finally(() => go(next[0] as ScreenName, { draft: d, type: d.type, sellRequestId: d.id, lid: d.id }));
           }} style={styles.continueBtn}>
             <T s={12} w={700} c="#FFFFFF">Continue listing</T>
             <Icon name="arrow-right" size={13} color="white" />
@@ -183,7 +183,7 @@ function sellRow(sr: SellRequestApi): SellRow {
   const sale = (sr.sale || {}) as { salePrice?: number; saleDate?: string };
   const soldAt = sale.saleDate ? new Date(sale.saleDate).getTime() : Date.now();
   return {
-    id: sr._id, photo: card.images[0], title: card.title, location: card.location, city: card.city || 'Chennai',
+    id: sr._id, photo: card.images[0], title: card.title, location: card.location, city: card.city || '',
     type: card.type, bhk: card.bhk, area: card.area, price: card.price, submitted,
     status: st >= 12 ? 'sold' : st >= 6 ? 'offer' : st >= 5 ? 'verified' : 'review',
     stepN: Math.min(st + 1, SELL_STAGES.length), stepLabel: SELL_STAGES[Math.min(st, SELL_STAGES.length - 1)][1],
@@ -274,7 +274,7 @@ export function SellHistoryScreen({ go, back, onNav, ctx }: ScreenProps) {
                       <T s={13.5} w={700} truncate>{d.title}</T>
                       <T s={11.5} c={colors.ink500} truncate>{typeLabelOf(d.type)} · Step {Math.min(d.step, SELL_STEPS.length)} of {SELL_STEPS.length} · edited {d.updated}</T>
                     </View>
-                    <Btn size="sm" onPress={() => { sdSet({ sellRequestId: d.id, draftId: d.id, type: d.type }); go(next[0] as ScreenName, { draft: d, type: d.type, sellRequestId: d.id, lid: d.id }); }}>Continue</Btn>
+                    <Btn size="sm" onPress={() => { void sellResumeDraft(d.id, d.type).catch(() => undefined).finally(() => go(next[0] as ScreenName, { draft: d, type: d.type, sellRequestId: d.id, lid: d.id })); }}>Continue</Btn>
                     <Press onPress={() => setDelId(d.id)} accessibilityLabel={`Delete ${d.title}`} style={styles.shTrash}><Icon name="trash-2" size={16} color="#E11D48" /></Press>
                   </View>
                 );

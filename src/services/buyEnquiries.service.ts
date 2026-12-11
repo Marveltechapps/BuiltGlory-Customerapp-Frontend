@@ -18,6 +18,10 @@ export type CreateBuyEnquiryInput = {
   preferredVisitTimeSlot?: string | null;
   additionalMessage?: string;
   enquiryTypes?: string[];
+  /** Contact email for this enquiry only; defaults to the account email. */
+  contactEmail?: string;
+  /** NRI purchase choice (buyEnquiries.schemas.js `nriInput`). */
+  nri?: { plan: 'self' | 'maintain'; country?: string; services?: string[] };
 };
 
 export type BuyEnquiryApi = {

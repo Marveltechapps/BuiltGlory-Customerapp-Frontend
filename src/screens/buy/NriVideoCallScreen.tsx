@@ -14,7 +14,6 @@ import { createVisit, getAvailability } from '../../services/visit.service';
 import { tw } from '../../theme';
 import { errorMessage } from '../../utils/errorMessage';
 import {
-  formatINR,
   formatShortDate,
   fromIsoDate,
   isoDate,
@@ -109,7 +108,6 @@ export function NriVideoCallScreen({ params }: ScreenProps<'nriVideoCall'>) {
             <T style={styles.propPlace} numberOfLines={1}>
               {p.location}
             </T>
-            <T style={styles.propPrice}>{formatINR(p.price)}</T>
           </View>
         </View>
 
@@ -231,7 +229,6 @@ const styles = StyleSheet.create({
   propText: tw('flex-1 min-w-0'),
   propTitle: tw('text-[13px] font-semibold'),
   propPlace: tw('text-[11px] text-ink-500'),
-  propPrice: tw('text-[12px] font-bold text-brand-600'),
   mb4: tw('mb-4'),
   mb6: tw('mb-6'),
   label: tw('text-[13px] font-semibold text-ink-900 mb-2'),

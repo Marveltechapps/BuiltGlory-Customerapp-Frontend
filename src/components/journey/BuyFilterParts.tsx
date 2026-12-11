@@ -1,19 +1,17 @@
 // Buy filter sections (web parity), shared by B-02 Filters and the B-03 result-page sheets.
 import React from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { PROPERTY_TYPES } from '../../config/sampleData';
-import { BF_AMENITIES, BF_MAX, BF_SORTS, type BuyFilters } from '../../context/journeyStore';
+import { PROPERTY_TYPES } from '../../config/catalog';
+import { BF_AMENITIES, BF_SORTS, type BuyFilters } from '../../context/journeyStore';
 import { colors } from '../../theme';
-import { formatINR } from '../../utils/format';
 import { Icon } from '../icons/Icon';
 import { Grid } from '../layout/Grid';
 import { Btn } from '../ui/Btn';
 import { buzz, Press } from '../ui/Press';
-import { Range } from '../ui/Range';
 import { DragSheet } from '../ui/Sheet';
 import { T } from '../ui/T';
 
-export type BFSectionId = 'price' | 'beds' | 'type' | 'more' | 'sort';
+export type BFSectionId = 'beds' | 'type' | 'more' | 'sort';
 
 /** Home types a buyer can filter by (NRI and Senior are browse modes, not types). */
 const BF_TYPES = () => PROPERTY_TYPES.filter(t => !['nri', 'senior'].includes(t.id));
@@ -45,15 +43,6 @@ export function BFSection({ id, f, setF }: { id: BFSectionId; f: BuyFilters; set
     const arr = (f[k] || []) as (string | number)[];
     setF({ ...f, [k]: arr.includes(v) ? arr.filter(y => y !== v) : [...arr, v] });
   };
-  if (id === 'price') {
-    return (
-      <View>
-        <Label>Maximum price · {f.budget[1] >= BF_MAX ? '₹ 10 Cr+' : formatINR(f.budget[1] * 1e5)}</Label>
-        <Range min={10} max={BF_MAX} step={10} value={f.budget[1]} onChange={v => up('budget', [10, v])} accessibilityLabel="Maximum price" />
-        <View style={styles.ends}><T s={12} c={colors.ink500}>₹10 L</T><T s={12} c={colors.ink500}>₹10 Cr</T></View>
-      </View>
-    );
-  }
   if (id === 'beds') {
     return (
       <View>
@@ -95,7 +84,7 @@ export function BFSection({ id, f, setF }: { id: BFSectionId; f: BuyFilters; set
   );
 }
 
-const SHEET_TITLE: Record<BFSectionId, string> = { price: 'Price', beds: 'Beds', type: 'Home type', more: 'More filters', sort: 'Sort by' };
+const SHEET_TITLE: Record<BFSectionId, string> = { beds: 'Beds', type: 'Home type', more: 'More filters', sort: 'Sort by' };
 
 /** Bottom sheet for one filter pill on the results page (mobile stand-in for the web popovers). */
 export function BuyFilterSheet({ id, f, setF, count, onClose }: {
@@ -124,6 +113,5 @@ const styles = StyleSheet.create({
   pillOn: { borderColor: colors.brand600, backgroundColor: colors.brand50 },
   pillOff: { borderColor: colors.ink300 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  ends: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
   sheetScroll: { maxHeight: 420 },
 });

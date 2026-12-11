@@ -38,7 +38,7 @@ export function GuestProfileScreen() {
         <Card style={styles.card}>
           <View style={styles.flex}>
             <T style={styles.cardTitle}>Create your free account</T>
-            <T style={styles.cardSub}>Your browsing stays where you left it.</T>
+            <T style={styles.cardSub}>After you sign in, Home opens.</T>
           </View>
           <Btn size="sm" style={styles.selfCenter} onPress={() => nav.signIn(null)}>
             Sign in
@@ -95,6 +95,12 @@ export function GuestProfileScreen() {
             iconTone="ink"
             label="Terms of Use"
             onPress={() => nav.go('termsOfUse')}
+          />
+          <Row
+            icon="shield"
+            iconTone="ink"
+            label="Privacy Policy"
+            onPress={() => nav.go('termsOfUse', { slug: 'privacy-policy' })}
           />
         </InsetGroup>
       </View>

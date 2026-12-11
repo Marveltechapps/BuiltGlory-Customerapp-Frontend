@@ -15,8 +15,9 @@ import { FadeIn } from '../../components/ui/Motion';
 import { buzz, Press } from '../../components/ui/Press';
 import { Sheet } from '../../components/ui/Sheet';
 import { T } from '../../components/ui/T';
+import { useBuyerDealSync } from '../../context/buyerDealSync';
 import {
-  BUY_STAGES, TOKEN_AMOUNT, buyStage, buyStepTime, jActiveBuyPid, jAdvanceBuy, jCancelBuy, jCompleteVisit, jFind, jSetNri, nriNoteOf, useJ, useTick,
+  BUY_STAGES, TOKEN_AMOUNT, buyStage, buyStepTime, jActiveBuyPid, jCancelBuy, jFind, jSetNri, nriNoteOf, useJ,
 } from '../../context/journeyStore';
 import { NRI_DEFAULT_SVC } from '../../config/buyContent';
 import type { ScreenProps } from '../../navigation/types';
@@ -33,12 +34,12 @@ const REASONS = ['Found another property', 'Budget changed', 'Location not suita
 
 /** P-08 Buyer tracker with stage-wise navigation */
 export function BuyTrackerScreen({ go, back, ctx }: ScreenProps) {
+  useBuyerDealSync();
   const s = useJ();
   const pid = jActiveBuyPid(ctx);
   const b = s.buys.find(x => x.pid === pid && !x.cancelled) || s.buys.find(x => x.pid === pid);
   const p = pid ? jFind(pid) : undefined;
   const stage = buyStage(b);
-  useTick(!!b && stage === 1, 1000);
   const [sel, setSel] = useState(Math.max(0, stage));
   const [cancel, setCancel] = useState(false);
   const [reason, setReason] = useState('');
@@ -58,12 +59,14 @@ export function BuyTrackerScreen({ go, back, ctx }: ScreenProps) {
   const detail = (i: number): string => {
     const k = BUY_STAGES[i][0];
     if (k === 'submitted') return b.enquiry ? `Enquiry for ${(b.enquiry.types || []).join(', ') || 'property details'}${nriNoteOf(b) ? ' · ' + nriNoteOf(b) : ''}.` : 'Visit booked directly from the property page.';
-    if (k === 'call') return stage > 1 ? 'Your Builtglory advisor called to confirm your requirements.' : 'An advisor will call you shortly to confirm your requirements.';
+    if (k === 'call') return stage > 1 ? 'Requirements confirmed with Builtglory.' : 'A Builtglory advisor will call you to confirm your requirements.';
     if (k === 'visit') return b.visit ? `Site visit with your Builtglory advisor · ${b.visit.status === 'completed' ? 'Visited' : b.visit.status === 'cancelled' ? 'Cancelled' : 'Scheduled'} · ${b.visit.date}, ${b.visit.slot} · Ref #${b.visit.ref}` : 'Site visit with your Builtglory advisor. Pick a date and time.';
-    if (k === 'deal') return stage > 3 ? `Price agreed with Builtglory at ${formatINR(p.price)}.` : 'Agree the price with Builtglory to start the paperwork.';
+    if (k === 'deal') return stage > 3 ? 'Price agreed with Builtglory.' : 'Builtglory shares a price offer for you to accept or decline. The deal is confirmed once Builtglory opens the token payment.';
     if (k === 'docs') return stage > 4 ? 'Title, EC and approval documents reviewed.' : 'Review the title, EC and approval documents.';
     if (k === 'kyc') return stage > 5 ? `KYC verified · PAN ${b.kyc ? b.kyc.pan : ''}` : 'Verify your identity before any payment.';
-    if (k === 'token') return stage > 6 ? `Token of ${formatINR(TOKEN_AMOUNT)} paid to Builtglory escrow.` : `Booking amount of ${formatINR(TOKEN_AMOUNT)} to block the property, held in Builtglory escrow.`;
+    if (k === 'token') return stage > 6 ? `Token of ${formatINR(TOKEN_AMOUNT)} confirmed by Builtglory.`
+      : b.payment ? `Token of ${formatINR(b.payment.amount || TOKEN_AMOUNT)} submitted · ref ${b.payment.ref}. Builtglory is verifying it.`
+        : `Booking amount of ${formatINR(TOKEN_AMOUNT)} to block the property, held in Builtglory escrow.`;
     if (k === 'method') return stage > 7 ? `Balance via ${b.method || 'bank transfer'}.` : 'Choose how you will pay the balance.';
     if (k === 'registration') return stage > 8 ? 'Sale deed registered at the Sub-Registrar office.' : 'Appointment at the Sub-Registrar office.';
     return 'The property is yours.';
@@ -74,17 +77,18 @@ export function BuyTrackerScreen({ go, back, ctx }: ScreenProps) {
     if (k === 'submitted') return [A('View property', () => go('propertyDetail', { p }), 'outline')];
     if (k === 'call') return i === stage && !b.visit ? [A('Schedule visit now', () => go('visitCalendar', { p }), 'primary'), A('Call advisor', () => go('callUs'), 'outline')] : [A('Call advisor', () => go('callUs'), 'outline')];
     if (k === 'visit' && i === stage) return b.visit && b.visit.status === 'scheduled'
-      ? [A('Reschedule', () => go('rescheduleVisit', { p, date: b.visit?.date, slot: b.visit?.slot }), 'outline'), A('Mark visit done', () => { jCompleteVisit(pid); buzz(12); }, 'primary')]
+      ? [A('Reschedule', () => go('rescheduleVisit', { p, date: b.visit?.date, slot: b.visit?.slot }), 'outline'), A('My visits', () => go('myVisits'), 'outline')]
       : [A('Schedule visit', () => go('visitCalendar', { p }), 'primary')];
     if (k === 'visit' && b.visit) return [A('My visits', () => go('myVisits'), 'outline')];
-    if (k === 'deal') return [A(stage > 3 ? 'View deal' : 'Confirm deal', () => go('buyerDeal', { p }), i === stage ? 'primary' : 'outline')];
+    if (k === 'deal') return [A(stage > 3 ? 'View deal' : 'View offer', () => go('buyerDeal', { p }), i === stage ? 'primary' : 'outline')];
     if (k === 'docs') return [A(stage > 4 ? 'View documents' : 'Review documents', () => go('documentsShared', { p }), i === stage ? 'primary' : 'outline')];
     if (k === 'kyc') return [A(i === stage ? 'Complete KYC' : 'View KYC', () => go('buyerKyc', { p }), i === stage ? 'primary' : 'outline')];
-    if ((k === 'token' || k === 'method') && i === stage) return [A('Pay token', () => go('payment', { p }), 'primary')];
+    if ((k === 'token' || k === 'method') && i === stage) return b.payment
+      ? [A('Payment status', () => go('paymentSuccess', { p, dealId: b.dealId }), 'primary')]
+      : [A('Pay token', () => go('payment', { p }), 'primary')];
     if (k === 'token' || k === 'method') return [A('Payment receipt', () => go('pdfViewer', { title: 'Token Receipt' }), 'outline')];
     if (k === 'completed') return [A('Sale deed', () => go('pdfViewer', { title: 'Sale Deed' }), 'primary')];
-    if (k === 'registration') return [A('View appointment', () => go('registrationDetails', { p }), 'outline'),
-      ...(i === stage ? [A('Registration done', () => { jAdvanceBuy(pid, 9); buzz(14); }, 'primary')] : [])];
+    if (k === 'registration') return [A('View appointment', () => go('registrationDetails', { p }), i === stage ? 'primary' : 'outline')];
     return null;
   };
   const [statusLabel, statusColor] = buyStatus(b);
@@ -122,6 +126,11 @@ export function BuyTrackerScreen({ go, back, ctx }: ScreenProps) {
       <TopBar onBack={back} title="Enquiry tracker" sub={'Ref #' + b.id} />
       <View style={styles.body}>
         <PropMini p={p} right={<Badge color={statusColor}>{statusLabel}</Badge>} />
+        {b.dealId && !b.cancelled ? (
+          <Btn size="sm" variant="outline" icon="inbox" onPress={() => go('customerRequests', { entityType: 'sales_deal', entityId: b.dealId, title: p.title })}>
+            Requests from Builtglory
+          </Btn>
+        ) : null}
         {b.enquiry?.nri?.plan && (
           <NriChoiceCard nri={b.enquiry.nri} onAdd={!b.cancelled && stage < 9 ? () => { jSetNri(pid, { plan: 'maintain', services: NRI_DEFAULT_SVC }); buzz(12); } : null} />
         )}

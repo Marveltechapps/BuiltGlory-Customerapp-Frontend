@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { mapProperties } from '../../api/mappers';
+import { mapProperties, mapPropertyTypeId } from '../../api/mappers';
 import { Icon } from '../../components/icons/Icon';
 import { CompareToggle } from '../../components/journey/BuyParts';
 import { BuyFilterSheet, BFSection, type BFSectionId } from '../../components/journey/BuyFilterParts';
@@ -17,9 +17,9 @@ import { SkeletonCard } from '../../components/ui/Skeleton';
 import { T } from '../../components/ui/T';
 import { Toast } from '../../components/ui/Toast';
 import { bytesFor } from '../../config/buyContent';
-import { PROPERTY_TYPES } from '../../config/sampleData';
+import { PROPERTY_TYPES } from '../../config/catalog';
 import {
-  applyBF, BF_DEFAULT, BF_MAX, BF_SORTS, bfCount, bfMoreCount, getBF, isSeniorFriendly, setBF, setNriMode, useBF, useNriMode, type BuyFilters,
+  applyBF, BF_DEFAULT, BF_SORTS, bfCount, bfMoreCount, getBF, isSeniorFriendly, setBF, setNriMode, useBF, useNriMode, type BuyFilters,
 } from '../../context/journeyStore';
 import type { ScreenProps } from '../../navigation/types';
 import { GuestGate } from '../profile/GuestScreens';
@@ -28,7 +28,6 @@ import * as properties from '../../services/properties.service';
 import { colors } from '../../theme';
 import type { Property } from '../../types/property';
 import { errorMessage } from '../../utils/errorMessage';
-import { formatINR } from '../../utils/format';
 import { cacheProperties } from '../../utils/propertyCache';
 import { filtersFromBuyFilters } from '../../utils/propertyListParams';
 import { writeJson } from '../../utils/storage';
@@ -75,7 +74,7 @@ export function BuyListScreen({ go, back, ctx, fav, toggleFav, guest, signIn }: 
   const moreN = bfMoreCount(f);
   const bytes = f.types.length === 1 ? bytesFor(f.types[0]) : null;
   // Only homes on sale now; the API filters cover the rest, senior access and area sort are worked out here.
-  const list = applyBF(raw.filter(p => p.badge === 'For Sale'), { ...f, location: '', types: [], bhk: [], amenities: [], verified: false, budget: [10, BF_MAX] }, typeLabelOf);
+  const list = applyBF(raw.filter(p => p.badge === 'For Sale'), { ...f, location: '', types: [], bhk: [], amenities: [], verified: false }, typeLabelOf);
   const cities = [...new Set(list.map(p => p.city).filter(Boolean))];
   const where = cities.length === 1 ? ` in ${cities[0]}` : '';
   const loc = f.location.trim();
@@ -108,11 +107,14 @@ export function BuyListScreen({ go, back, ctx, fav, toggleFav, guest, signIn }: 
     const ac = new AbortController();
     setLoading(true);
     setError(null);
-    properties
-      .listProperties({ ...filtersFromBuyFilters(f), page: 1, limit: f.senior ? 100 : 50 }, ac.signal)
-      .then(res => {
+    // The API takes one type per request: several ticked types load in parallel and merge (web parity).
+    const base = { ...filtersFromBuyFilters(f), page: 1, limit: f.senior ? 100 : 50 };
+    const queries = f.types.length > 1 ? f.types.map(t => ({ ...base, type: mapPropertyTypeId(t) })) : [base];
+    Promise.all(queries.map(q => properties.listProperties(q, ac.signal)))
+      .then(pages => {
         if (ac.signal.aborted) return;
-        let mapped = mapProperties(res.items);
+        const seen = new Set<string>();
+        let mapped = mapProperties(pages.flatMap(r => r.items).filter(p => !seen.has(p._id) && !!seen.add(p._id)));
         // The API has no senior field: step-free access is derived from amenities / floor.
         if (f.senior) mapped = mapped.filter(isSeniorFriendly);
         cacheProperties(mapped);
@@ -188,7 +190,6 @@ export function BuyListScreen({ go, back, ctx, fav, toggleFav, guest, signIn }: 
               <View style={styles.dot} />
               <T s={13} w={700}>For sale</T>
             </View>
-            {pill('price', f.budget[1] < BF_MAX ? `Up to ${formatINR(f.budget[1] * 1e5)}` : 'Price', f.budget[1] < BF_MAX)}
             {pill('beds', f.bhk.length ? `${f.bhk.join(', ')} BHK` : 'Beds', f.bhk.length > 0)}
             {pill('type', f.types.length ? `Home type (${f.types.length})` : 'Home type', f.types.length > 0)}
             {pill('more', moreN ? `More (${moreN})` : 'More', moreN > 0)}
@@ -217,7 +218,7 @@ export function BuyListScreen({ go, back, ctx, fav, toggleFav, guest, signIn }: 
         <EmptyState icon="wifi-off" title="Couldn’t load properties" body={error}
           action={<Btn onPress={() => setRefreshKey(k => k + 1)}>Retry</Btn>} />
       ) : list.length === 0 ? (
-        <EmptyState icon="search-x" title="No homes match your search" body="Try a wider budget or fewer filters."
+        <EmptyState icon="search-x" title="No homes match your search" body="Try fewer filters or another locality."
           action={<Btn variant="outline" onPress={() => { setBF({ ...BF_DEFAULT }); setQ(''); }}>Clear filters</Btn>} />
       ) : view === 'map' ? (
         <BuyMap list={list} onOpen={p => go('propertyDetail', { p })} />

@@ -119,7 +119,7 @@ export function SessionExpiryScreen({ go }: ScreenProps) {
       <View style={styles.mt20}>
         <BrandButton icon="log-in" label="Log In" onPress={() => go('login')} />
       </View>
-      <T s={11} c={colors.ink400} align="center" style={styles.mt12}>You'll return to where you left off.</T>
+      <T s={11} c={colors.ink400} align="center" style={styles.mt12}>After you log in, Home opens.</T>
     </StateShell>
   );
 }

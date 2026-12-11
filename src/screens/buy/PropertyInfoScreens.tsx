@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, View } from 'react-native';
-import { mapProperties } from '../../api/mappers';
+import { mapProperties, mapPropertyTypeId } from '../../api/mappers';
 import { Icon } from '../../components/icons/Icon';
 import { TileMap } from '../../components/TileMap';
 import { Card } from '../../components/layout/Groups';
@@ -11,7 +11,7 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { PopIn, Stagger } from '../../components/ui/Motion';
 import { SectionTitle } from '../../components/ui/SectionTitle';
 import { T } from '../../components/ui/T';
-import { SPECS } from '../../config/sampleData';
+import { SPECS } from '../../config/catalog';
 import type { ScreenProps } from '../../navigation/types';
 import * as properties from '../../services/properties.service';
 import { colors, elev, gradients, ring } from '../../theme';
@@ -20,7 +20,13 @@ import { advantagesFor, nearbyFor } from '../../utils/propertyInsights';
 import { cacheProperties } from '../../utils/propertyCache';
 import { useResolvedProperty } from '../../utils/useResolvedProperty';
 
-const HIGHLIGHTS = ['East-facing entrance', 'Vaastu compliant', '24/7 water + power', 'Earthquake-resistant Zone-II'];
+/** Spec rows (web specRows): every scalar Master Sheet value, except the ones shown elsewhere and prices. */
+const SPEC_SKIP = new Set(['bhk', 'builtUpArea', 'carpetArea', 'plotArea', 'area', 'floor', 'totalFloors', 'unitNo', 'unitNumber']);
+const PRICE_KEY = /price|cost|rate|amount|budget|emi|rent/i;
+const specRows = (p: Property): [string, string][] =>
+  Object.entries(p.specs ?? {})
+    .filter(([k, v]) => !SPEC_SKIP.has(k) && !PRICE_KEY.test(k) && v !== null && v !== undefined && v !== '' && ['string', 'number', 'boolean'].includes(typeof v))
+    .map(([k, v]) => [k.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase()), typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v)]);
 
 function PropertyGate({ back, ctx, children }: ScreenProps & { children: (p: Property) => React.ReactNode }) {
   const { property: p, loading, error } = useResolvedProperty(ctx);
@@ -65,13 +71,24 @@ export function SpecsScreen(props: ScreenProps) {
             </Grid>
             <View style={styles.highlights}>
               <T display s={14} w={600} style={styles.mb8}>Property highlights</T>
-              {HIGHLIGHTS.map(h => (
+              {p.highlights?.length ? p.highlights.map(h => (
                 <View key={h} style={styles.hl}>
                   <Icon name="check-circle-2" size={14} color="#10B981" />
-                  <T s={13} c={colors.ink700}>{h}</T>
+                  <T s={13} c={colors.ink700} style={styles.flex1}>{h}</T>
                 </View>
-              ))}
+              )) : <T s={13} c={colors.ink500}>No highlights have been added for this property yet.</T>}
             </View>
+            {specRows(p).length ? (
+              <View style={styles.highlights}>
+                <T display s={14} w={600} style={styles.mb8}>Specifications</T>
+                {specRows(p).map(([k, v]) => (
+                  <View key={k} style={styles.specRow}>
+                    <T s={13} c={colors.ink700} style={styles.flex1}>{k}</T>
+                    <T s={13} w={700} align="right" style={styles.specVal}>{v}</T>
+                  </View>
+                ))}
+              </View>
+            ) : null}
           </View>
         </Screen>
       )}
@@ -145,7 +162,7 @@ export function AdvantagesScreen(props: ScreenProps) {
     if (!resolved?.type) return;
     const ac = new AbortController();
     properties
-      .listProperties({ type: resolved.type, limit: 50 }, ac.signal)
+      .listProperties({ type: mapPropertyTypeId(resolved.type), limit: 50 }, ac.signal)
       .then(res => {
         if (ac.signal.aborted) return;
         const mapped = mapProperties(res.items);
@@ -159,13 +176,19 @@ export function AdvantagesScreen(props: ScreenProps) {
   return (
     <PropertyGate {...props}>
       {p => {
-        const advs = advantagesFor(p, peers);
+        // Master Sheet advantages first (web LocationView), then insights worked out from the listing's own data.
+        const sheet = [
+          ...(p.advantages?.investment ?? []).map(t => ({ icon: 'trending-up', color: '#10B981', title: 'Investment potential', body: t })),
+          ...(p.advantages?.connectivity ?? []).map(t => ({ icon: 'train-front', color: '#7C3AED', title: 'Connectivity', body: t })),
+          ...(p.advantages?.location ?? []).map(t => ({ icon: 'map-pin', color: '#1A6FFF', title: 'Location', body: t })),
+        ];
+        const advs = [...sheet, ...advantagesFor(p, peers)].map((a, i) => ({ ...a, key: `${i}-${a.title}` }));
         return (
           <Screen>
             <TopBar onBack={back} title="Advantages" sub={p.title} />
             <Stagger style={styles.advList} step={50}>
               {advs.map(a => (
-                <View key={a.title} style={styles.adv}>
+                <View key={a.key} style={styles.adv}>
                   <View style={[styles.advIcon, { backgroundColor: a.color + '18' }]}><Icon name={a.icon} size={20} color={a.color} /></View>
                   <View style={styles.flex1}>
                     <T s={14} w={700}>{a.title}</T>
@@ -193,7 +216,9 @@ const styles = StyleSheet.create({
   spec: { aspectRatio: 1, borderRadius: 14, borderWidth: 1, padding: 8, alignItems: 'center', justifyContent: 'center', gap: 6 },
   specOn: { borderColor: colors.brand200, backgroundColor: colors.brand50 },
   specOff: { borderColor: colors.ink200, opacity: 0.4 },
-  highlights: { marginTop: 24, gap: 8 },
+  highlights: { marginTop: 24, gap: 8, paddingBottom: 8 },
+  specRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.ink100 },
+  specVal: { flexShrink: 1, maxWidth: '60%' },
   hl: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   locBody: { paddingHorizontal: 16, paddingBottom: 32, gap: 16 },
   bigMap: { width: '100%', height: 176, borderRadius: 16, overflow: 'hidden', boxShadow: ring(colors.ink200) },

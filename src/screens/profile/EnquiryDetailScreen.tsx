@@ -19,7 +19,6 @@ import { tw } from '../../theme';
 import {
   dateKey,
   formatDateTime,
-  formatINR,
   formatLongDate,
   formatShortDate,
   fromIsoDate,
@@ -263,7 +262,6 @@ export function EnquiryDetailScreen({ params }: ScreenProps<'enquiryDetail'>) {
                     ? [p.location, p.city].filter(Boolean).join(', ')
                     : snap.location}
                 </T>
-                <T style={styles.price}>{formatINR(snap.price ?? p?.price)}</T>
                 <T style={styles.ref}>Ref ID: {e.referenceId}</T>
               </View>
             </Press>
@@ -294,7 +292,6 @@ const styles = StyleSheet.create({
   thumb: { ...tw('rounded-md shrink-0'), width: 72, height: 72 },
   title: tw('text-[14px] font-semibold'),
   place: tw('text-[11.5px] text-ink-500'),
-  price: tw('text-[14px] font-bold text-brand-600 mt-1'),
   ref: tw('text-[10.5px] text-ink-400 mt-0.5'),
   stepAction: tw('mt-1.5'),
   stepActionText: tw('text-[12px] font-semibold text-brand-600'),

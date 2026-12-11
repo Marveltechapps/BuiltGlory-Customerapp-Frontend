@@ -10,8 +10,6 @@ import { propertyTypeById } from '../../config/catalog';
 import { useNav } from '../../navigation/NavContext';
 import type { ScreenProps } from '../../navigation/types';
 import { tw } from '../../theme';
-import { formatINR } from '../../utils/format';
-
 /** B-18 The enquired property is no longer listed (GET /properties/:id returns 404 or it left the market). */
 export function PropertyWithdrawnScreen({
   params,
@@ -34,9 +32,6 @@ export function PropertyWithdrawnScreen({
               <T style={styles.title}>{snap.title || 'Property'}</T>
               {snap.location ? (
                 <T style={styles.place}>{snap.location}</T>
-              ) : null}
-              {snap.price ? (
-                <T style={styles.price}>{formatINR(snap.price)}</T>
               ) : null}
               <Badge color="ink" style={styles.badge}>
                 No longer listed
@@ -76,7 +71,6 @@ const styles = StyleSheet.create({
   thumb: { ...tw('rounded-md shrink-0'), width: 72, height: 72 },
   title: tw('text-[14px] font-semibold'),
   place: tw('text-[12px] text-ink-500'),
-  price: tw('text-[13px] font-bold text-ink-400 mt-1'),
   badge: { alignSelf: 'flex-start' },
   full: tw('w-full'),
 });

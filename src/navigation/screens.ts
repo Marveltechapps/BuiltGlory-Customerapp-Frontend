@@ -45,6 +45,7 @@ import {
 import { SellChatScreen, SellEnquiriesScreen, SellVisitMgmtScreen } from '../screens/sell/SellerToolsScreens';
 import { GuestProfileScreen } from '../screens/profile/GuestScreens';
 import { BuyTrackerScreen } from '../screens/profile/BuyTrackerScreen';
+import { CustomerRequestsScreen } from '../screens/profile/CustomerRequestsScreen';
 import { MyDealsScreen, MyEnquiriesScreen, MyVisitsScreen } from '../screens/profile/MyJourneyListsScreens';
 import { MyDraftsScreen, SellHistoryScreen } from '../screens/profile/MyListingsScreens';
 import { NotificationsScreen, ProfileEditScreen, ProfileScreen } from '../screens/profile/ProfileScreens';
@@ -154,6 +155,7 @@ export const SCREENS: Partial<Record<ScreenName, ScreenEntry>> = {
   noListings: S('P-06', 'No Listings (empty)', 'Profile & Account', NoListingsScreen),
   myEnquiries: S('P-07', 'My Enquiries', 'Profile & Account', MyEnquiriesScreen),
   enquiryDetail: S('P-08', 'Enquiry Detail', 'Profile & Account', BuyTrackerScreen),
+  customerRequests: S('P-08a', 'Requests from Builtglory', 'Profile & Account', CustomerRequestsScreen),
   noEnquiries: S('P-09', 'No Enquiries (empty)', 'Profile & Account', NoEnquiriesScreen),
   notifications: S('P-10', 'Notifications', 'Profile & Account', NotificationsScreen),
   pdfViewer: S('P-11', 'Document Viewer', 'Profile & Account', DocumentViewerScreen),

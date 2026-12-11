@@ -16,6 +16,7 @@ type ListingSource = {
     coverPhoto?: string | null;
     floorPlanUrl?: string | null;
     videoUrl?: string | null;
+    droneVideoUrl?: string | null;
     droneImageUrl?: string | null;
     tour3dUrl?: string | null;
   };
@@ -33,6 +34,8 @@ type ListingSource = {
   highlights?: string[];
   description?: string;
   isNegotiable?: boolean;
+  isVerified?: boolean;
+  verification?: { isVerified?: boolean } | null;
   isFeatured?: boolean;
   isUpcoming?: boolean;
   launchDate?: string | null;
@@ -91,9 +94,21 @@ function asListing(input: ListingSource | Property): ListingSource {
       longitude: input.longitude,
     },
     amenities: input.amenities,
-    media: { photos: input.images },
+    highlights: input.highlights,
+    specs: input.specs,
+    media: {
+      photos: input.images,
+      floorPlanUrl: input.floorPlanUrl,
+      videoUrl: input.videoUrl,
+      droneVideoUrl: input.droneVideoUrl,
+      droneImageUrl: input.droneImageUrl,
+      tour3dUrl: input.tour3dUrl,
+    },
+    advantages: input.advantages,
     description: input.desc,
     isNegotiable: input.negotiable,
+    isVerified: input.verified,
+    isFeatured: input.featured,
     createdAt: input.createdAt,
     soldAt: input.soldAt,
   };
@@ -137,8 +152,8 @@ export function toPropertyView(input: ListingSource | Property): PropertyView {
     amenities: p.amenities ?? [],
     highlights: p.highlights ?? [],
     description: p.description ?? '',
-    // The backend's `verified=true` list filter is defined as status "available".
-    verified: p.status === 'available',
+    // Same flag as the backend's `verified=true` list filter (verification.isVerified).
+    verified: p.isVerified === true || p.verification?.isVerified === true,
     negotiable: Boolean(p.isNegotiable),
     featured: Boolean(p.isFeatured),
     upcoming: Boolean(p.isUpcoming),
@@ -150,7 +165,7 @@ export function toPropertyView(input: ListingSource | Property): PropertyView {
     createdAt: p.createdAt ?? null,
     soldAt: p.soldAt ?? null,
     floorPlanUrl: p.media?.floorPlanUrl || null,
-    videoUrl: p.media?.videoUrl || null,
+    videoUrl: p.media?.droneVideoUrl || p.media?.videoUrl || null,
     droneImageUrl: p.media?.droneImageUrl || null,
     tour3dUrl: p.media?.tour3dUrl || null,
     advantages: {

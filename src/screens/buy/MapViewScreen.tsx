@@ -14,7 +14,7 @@ import type { ScreenProps } from '../../navigation/types';
 import { listProperties } from '../../services/property.service';
 import { palette, tw } from '../../theme';
 import { toPropertyQuery } from '../../utils/filters';
-import { formatINR } from '../../utils/format';
+import { pinLabel } from '../../utils/pinLabel';
 import { toPropertyView } from '../../utils/property';
 
 const ZOOMS = [1, 1.5, 2.25, 3.4];
@@ -120,8 +120,8 @@ export function MapViewScreen({ params }: ScreenProps<'mapView'>) {
                       size={11}
                       color={on ? '#FFFFFF' : '#0F172A'}
                     />
-                    <T style={[styles.pinText, on && styles.pinTextOn]}>
-                      {formatINR(pin.item.price).replace('₹ ', '')}
+                    <T style={[styles.pinText, on && styles.pinTextOn]} numberOfLines={1}>
+                      {pinLabel(pin.item)}
                     </T>
                   </Press>
                 </View>

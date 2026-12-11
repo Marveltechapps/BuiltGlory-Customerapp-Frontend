@@ -12,7 +12,7 @@ export interface PropertyTypeOption {
   apiType: string;
 }
 
-// 13 property types (B-01 / SL-01).
+// 14 property types (B-01 / SL-01).
 export const PROPERTY_TYPES: PropertyTypeOption[] = [
   { id: 'plot', label: 'Plot', sub: '', icon: 'map-pin', apiType: 'plot' },
   {
@@ -75,6 +75,13 @@ export const PROPERTY_TYPES: PropertyTypeOption[] = [
   },
   { id: 'nri', label: 'NRI', sub: 'Services', icon: 'globe', apiType: 'nri' },
   {
+    id: 'senior',
+    label: 'Senior',
+    sub: 'Citizen',
+    icon: 'heart-handshake',
+    apiType: 'senior',
+  },
+  {
     id: 'interior',
     label: 'Interior',
     sub: '',
@@ -82,6 +89,17 @@ export const PROPERTY_TYPES: PropertyTypeOption[] = [
     apiType: 'interior',
   },
 ];
+
+/** SL-04 (Senior Citizen selling): the property type picked decides the detail fields and the listed type. */
+export const SENIOR_PROP_TYPES: [string, string][] = [
+  ['Apartment', 'apartment'],
+  ['Villa', 'villa'],
+  ['Independent House', 'villa'],
+  ['Plot', 'plot'],
+  ['Commercial', 'commercial'],
+];
+export const seniorPropType = (label?: string): string | undefined =>
+  (SENIOR_PROP_TYPES.find(([l]) => l === label) || [])[1];
 
 export function propertyTypeById(
   id?: string | null,

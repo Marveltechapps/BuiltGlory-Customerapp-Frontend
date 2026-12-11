@@ -13,8 +13,33 @@ export function subscribeRecords(onChange: () => void) {
     transports: ['websocket', 'polling'],
   });
   socket.on('records:changed', onChange);
+  socket.on('catalog:changed', onChange);
   return () => {
     socket.off('records:changed', onChange);
+    socket.off('catalog:changed', onChange);
     socket.disconnect();
   };
+}
+
+/** Fires when the API says this customer's own profile (e.g. KYC status) changed. */
+export function subscribeProfile(onChange: () => void) {
+  const token = getAccessToken();
+  if (!token) return () => undefined;
+  const socket: Socket = io(`${origin}/chat`, {
+    auth: { token },
+    transports: ['websocket', 'polling'],
+  });
+  const handler = (payload?: { resources?: string[] }) => {
+    if (payload?.resources?.includes('profile')) onChange();
+  };
+  socket.on('records:changed', handler);
+  return () => {
+    socket.off('records:changed', handler);
+    socket.disconnect();
+  };
+}
+
+/** Refetch listings when Master Sheet / admin publishes catalog changes (signed-in). */
+export function subscribeCatalog(onChange: () => void) {
+  return subscribeRecords(onChange);
 }

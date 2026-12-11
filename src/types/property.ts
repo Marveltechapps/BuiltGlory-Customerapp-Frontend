@@ -66,8 +66,19 @@ export interface Property {
   totalFloors?: number;
   highlights?: string[];
   nearbyPlaces?: NearbyPlace[];
-  /** Time-bound offer: badge label, and an offer price shown with the old price struck through. */
+  /** Time-bound offer: badge label (and perk / note). */
   offer?: PropertyOffer;
+  /** Master Sheet fields kept as uploaded (web parity). */
+  referenceId?: string;
+  status?: string;
+  featured?: boolean;
+  specs?: Record<string, unknown>;
+  advantages?: { investment?: string[]; location?: string[]; connectivity?: string[] };
+  videoUrl?: string;
+  droneImageUrl?: string;
+  droneVideoUrl?: string;
+  tour3dUrl?: string;
+  floorPlanUrl?: string;
 }
 
 export interface PropertyOffer {
@@ -106,5 +117,6 @@ export interface FaqTopic {
   id: string;
   label: string;
   icon: string;
-  count: number;
+  /** Optional article count when known from published FAQ content. */
+  count?: number;
 }

@@ -18,6 +18,7 @@ import { FadeIn } from '../../components/ui/Motion';
 import { Sheet } from '../../components/ui/Sheet';
 import { T } from '../../components/ui/T';
 import { useAuth } from '../../context/AuthContext';
+import { useBuyerDealDetail, useBuyerDealSync } from '../../context/buyerDealSync';
 import { TOKEN_AMOUNT, buyStage, jActiveBuyPid, jAdvanceBuy, jCancelBuy, jFind, jRef, jUpsertBuy, useJ } from '../../context/journeyStore';
 import type { Ctx, ScreenName, ScreenProps } from '../../navigation/types';
 import * as buyEnquiries from '../../services/buyEnquiries.service';
@@ -154,6 +155,7 @@ function DocumentsShared({ go, back, ctx }: ScreenProps) {
 
 /** B-14 gate: the deal must be confirmed; leaving to payment goes through KYC. */
 export function DocsGateScreen(props: ScreenProps) {
+  useBuyerDealSync();
   const s = useJ();
   const pid = jActiveBuyPid(props.ctx);
   const b = s.buys.find(x => x.pid === pid && !x.cancelled);
@@ -268,9 +270,8 @@ function Payment({ go, back, ctx }: ScreenProps) {
       if (!dealId) {
         const { items } = await deals.listMyDeals({ limit: 50 });
         const match = (items || []).find(d => d.side === 'buyer' && (
-          d.id === buy?.enquiry?.enquiryId ||
-          d.enquiryId === buy?.enquiry?.enquiryId ||
-          d.title === p.title
+          String(d.propertyId || '') === String(p.id) ||
+          (!!buy?.enquiry?.enquiryId && d.enquiryId === buy.enquiry.enquiryId)
         ));
         dealId = match?.id;
       }
@@ -400,17 +401,23 @@ function Payment({ go, back, ctx }: ScreenProps) {
   );
 }
 
-/** B-15 gate: KYC first; success advances the journey. */
+/** B-15 gate: the admin must have opened token payment and KYC must be done; one open payment at a time. */
 export function PaymentGateScreen(props: ScreenProps) {
+  useBuyerDealSync();
   const s = useJ();
   const pid = jActiveBuyPid(props.ctx);
   const b = s.buys.find(x => x.pid === pid && !x.cancelled);
   const p = pid ? jFind(pid) : undefined;
+  const { deal } = useBuyerDealDetail(b?.dealId, pid);
   if (!b || !pid || buyStage(b) < 6) {
-    const need: [ScreenName, string, string] | null = !b ? null : buyStage(b) < 4 ? ['buyerDeal', 'Confirm deal first', 'Payment opens after the deal is confirmed, documents are reviewed and KYC is verified.']
+    const need: [ScreenName, string, string] | null = !b ? null : buyStage(b) < 4 ? ['buyerDeal', 'View deal', 'Payment opens once Builtglory confirms the deal. Then review the documents and complete KYC.']
       : buyStage(b) < 5 ? ['documentsShared', 'Review documents', 'Review the shared documents before paying.']
       : ['buyerKyc', 'Complete KYC', 'Verify your identity before paying.'];
     return <JourneyLock back={props.back} title="Payment" body={need ? need[2] : 'Start with an enquiry on a property.'} action={() => props.go(need ? need[0] : 'buyTypes', { p })} label={need ? need[1] : 'Browse properties'} />;
+  }
+  const openPayment = deal?.tokenPayment && ['pending', 'verified'].includes(deal.tokenPayment.status) ? deal.tokenPayment : null;
+  if (openPayment) {
+    return <JourneyLock back={props.back} title="Payment" body={openPayment.status === 'verified' ? 'Your token payment is confirmed.' : 'Your token payment is with Builtglory for verification.'} action={() => props.go('paymentSuccess', { p, dealId: b.dealId })} label="View payment status" />;
   }
   const go = (k: ScreenName, c: Ctx = {}) => {
     if (k === 'paymentSuccess') {
@@ -421,7 +428,6 @@ export function PaymentGateScreen(props: ScreenProps) {
         dealId: c.dealId,
         payment: { ref, at: Date.now(), amount, method: c.method, paymentId: c.paymentId },
       });
-      jAdvanceBuy(pid, 8);
     }
     props.go(k, { ...c, p });
   };
@@ -572,14 +578,15 @@ function RegistrationDetails({ go, back, ctx }: ScreenProps) {
   );
 }
 
-/** B-16 gate: registration opens after the token payment. */
+/** B-16 gate: registration opens after Builtglory verifies the token payment. */
 export function RegGateScreen(props: ScreenProps) {
+  useBuyerDealSync();
   const s = useJ();
   const pid = jActiveBuyPid(props.ctx);
   const b = s.buys.find(x => x.pid === pid && !x.cancelled);
   const p = pid ? jFind(pid) : undefined;
   if (!b || buyStage(b) < 8) {
-    return <JourneyLock back={props.back} title="Registration" body="Registration is scheduled after the token payment." action={() => props.go(b ? 'enquiryDetail' : 'buyTypes', { p })} label={b ? 'Open tracker' : 'Browse properties'} />;
+    return <JourneyLock back={props.back} title="Registration" body="Registration is scheduled once Builtglory confirms your token payment." action={() => props.go(b ? 'enquiryDetail' : 'buyTypes', { p })} label={b ? 'Open tracker' : 'Browse properties'} />;
   }
   return <RegistrationDetails {...props} />;
 }
@@ -593,7 +600,6 @@ export function CancelEnquiryScreen({ go, back, ctx }: ScreenProps) {
   const buy = s.buys.find(x => x.pid === pid && !x.cancelled);
   const { property: p, loading } = useResolvedProperty(ctx);
   const title = p?.title || String(ctx?.title || buy?.enquiry?.propertyTitle || 'Your enquiry');
-  const price = typeof p?.price === 'number' ? formatINR(p.price) : '';
   const enquiryId = String(ctx?.enquiryId || buy?.enquiry?.enquiryId || buy?.enquiry?.id || '');
   const [reason, setReason] = useState('');
   const [open, setOpen] = useState(false);
@@ -627,7 +633,6 @@ export function CancelEnquiryScreen({ go, back, ctx }: ScreenProps) {
               <PhotoPlaceholder tag={p?.id || 'enq'} src={p?.images?.[0]} style={styles.thumb60} />
               <View>
                 <T s={13} w={600}>{title}</T>
-                {price ? <T s={12} w={500} c={colors.brand600}>{price}</T> : null}
               </View>
             </View>
           )}
@@ -677,7 +682,6 @@ export function PropertyWithdrawnScreen({ go, back, ctx }: ScreenProps) {
   const { property: p, loading } = useResolvedProperty(ctx);
   const title = p?.title || String(ctx?.title || 'This property');
   const location = p ? `${p.location}${p.city ? ` · ${p.city}` : ''}` : String(ctx?.location || '');
-  const price = typeof p?.price === 'number' ? formatINR(p.price) : '';
   return (
     <Screen>
       <TopBar onBack={back} title="Enquiry Detail" />
@@ -695,7 +699,6 @@ export function PropertyWithdrawnScreen({ go, back, ctx }: ScreenProps) {
               <View style={styles.flex1}>
                 <T s={14} w={600}>{title}</T>
                 {location ? <T s={12} c={colors.ink500}>{location}</T> : null}
-                {price ? <T s={13} w={700} c={colors.ink400} style={styles.mt4}>{price}</T> : null}
                 <Badge color="ink">Withdrawn from sale</Badge>
               </View>
             </View>
@@ -742,7 +745,7 @@ export function SoldOutScreen({ go, back, ctx }: ScreenProps) {
           {sp.title} was sold{sp.soldOn ? ` on ${sp.soldOn}` : ''} and is no longer on the market. Explore similar listings nearby.
         </T>
         <View style={styles.soldGrid}>
-          {([['Listed at', formatINR(sp.price)], ['Area', sp.area ? sp.area + ' sqft' : '—'], ['Location', sp.location]] as [string, string][]).map(([k, v]) => (
+          {([['Area', sp.area ? sp.area + ' sqft' : '—'], ['Location', sp.location]] as [string, string][]).map(([k, v]) => (
             <View key={k} style={styles.soldCell}>
               <T s={10} c={colors.ink500}>{k}</T>
               <T s={12} w={700} truncate>{v}</T>

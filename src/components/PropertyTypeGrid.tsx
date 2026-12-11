@@ -1,6 +1,6 @@
 import React from 'react';
 import { Image, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { PROPERTY_TYPES } from '../config/sampleData';
+import { PROPERTY_TYPES } from '../config/catalog';
 import type { PropertyType } from '../types/property';
 import { colors } from '../theme';
 import { catPhoto } from '../utils/photos';

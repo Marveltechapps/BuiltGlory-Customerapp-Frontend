@@ -37,7 +37,7 @@ function iconFor(n: AppNotification): IconName {
   return ICONS.find(([re]) => re.test(key))?.[1] ?? 'bell';
 }
 
-/** P-10 Notifications (GET /me/notifications, grouped by day; swipe to dismiss, mark all read). */
+/** P-10 Notifications (GET /me/notifications, grouped by day; delete via button or swipe, mark all read). */
 export function NotificationsScreen() {
   const nav = useNav();
   const toast = useToast();
@@ -138,9 +138,7 @@ export function NotificationsScreen() {
                   return (
                     <SwipeAction
                       key={n._id}
-                      label="Dismiss"
-                      icon="x"
-                      tone="#64748B"
+                      label="Delete"
                       onAction={() => dismiss(n)}
                     >
                       <Press
@@ -171,7 +169,20 @@ export function NotificationsScreen() {
                             <T style={styles.message}>{n.message}</T>
                           ) : null}
                         </View>
-                        <T style={styles.time}>{shortAge(toDate(n.createdAt))}</T>
+                        <View style={styles.side}>
+                          <T style={styles.time}>
+                            {shortAge(toDate(n.createdAt))}
+                          </T>
+                          <Press
+                            onPress={() => dismiss(n)}
+                            hitSlop={8}
+                            accessibilityRole="button"
+                            accessibilityLabel="Delete notification"
+                            style={styles.delete}
+                          >
+                            <Icon name="trash-2" size={15} color="#94A3B8" />
+                          </Press>
+                        </View>
                       </Press>
                     </SwipeAction>
                   );
@@ -208,5 +219,7 @@ const styles = StyleSheet.create({
   dot: tw('w-2 h-2 rounded-full bg-brand-600 mt-1.5 shrink-0'),
   message: tw('text-[11.5px] text-ink-500 mt-0.5'),
   time: tw('text-[10.5px] text-ink-400 shrink-0'),
+  side: tw('items-end justify-between shrink-0'),
+  delete: tw('w-7 h-7 rounded-full items-center justify-center'),
   more: tw('py-4'),
 });

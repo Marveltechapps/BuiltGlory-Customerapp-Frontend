@@ -1,6 +1,4 @@
-// Photo library from the design: AI-generated sample photos bundled with the app
-// (the same set as the web app, except p11, p13 and p14: modern stock homes from its public/banners). The same tag always resolves to the same photo.
-// Sample images only: shown when a listing has no photos of its own.
+// Category / marketing tile photos bundled with the app. Listing galleries use API URLs only.
 import type { ImageSourcePropType } from 'react-native';
 
 const PHOTOS = {
@@ -35,8 +33,6 @@ export const HERO_POSTER: ImageSourcePropType = require('../../assets/images/pho
 export const ORGANIC_HERO: ImageSourcePropType = require('../../assets/images/photos/organic_hero.jpg');
 
 export const INTERIORS: PhotoKey[] = ['in-living', 'in-bedroom', 'in-kitchen', 'in-bath'];
-const OUTDOOR: PhotoKey[] = ['p3', 'p7', 'p8', 'p4', 'p14'];
-const POOL: PhotoKey[] = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9', 'p10', 'p11', 'p12', 'p13', 'p14', 'p15', ...INTERIORS];
 
 /** Category tile photo per property type (B-01, SL-03, Home, Search). */
 export const CAT_IMG: Record<string, PhotoKey> = {
@@ -54,10 +50,10 @@ export function hashTag(t: unknown): number {
 
 const isKey = (k: string): k is PhotoKey => Object.prototype.hasOwnProperty.call(PHOTOS, k);
 
-/** A tag that names a photo (p1…p15, in-living, nri, senior) shows that photo; any other tag gets a stable pick. */
+/** Named category / marketing tile key (p1…p15, in-living, nri, senior). Unknown tags fall back to apartment art. */
 export function photoFor(tag: unknown): ImageSourcePropType {
   const key = String(tag ?? '');
-  return PHOTOS[isKey(key) ? key : POOL[hashTag(key) % POOL.length]];
+  return PHOTOS[isKey(key) ? key : 'p1'];
 }
 
 /** Category photo for a property type id. */
@@ -65,12 +61,10 @@ export function catPhoto(type: string): ImageSourcePropType {
   return PHOTOS[CAT_IMG[type] || 'p1'];
 }
 
-/** True for a real photo address (API URL or a file picked on the phone), false for a sample-photo tag. */
+/** True for a real photo address (API URL or a file picked on the phone). */
 export const isPhotoUrl = (s: string): boolean => /^(https?|file|content|data):/i.test(s);
 
-/** The listing's own photos. With none: sample tags, exterior first, then rooms (homes) or outdoor shots (plots, land, commercial). */
-export function galleryFor(p: { id: string; bhk?: number | null; type?: string; images?: string[] }): string[] {
-  if (p.images?.length) return p.images;
-  const isHome = (p.bhk ?? 0) > 0 && !['plot', 'land', 'commercial'].includes(String(p.type));
-  return [p.id, ...(isHome ? INTERIORS : OUTDOOR.filter(k => k !== p.id).slice(0, 4))];
+/** The listing's own photos only — never invent sample gallery tags. */
+export function galleryFor(p: { images?: string[] }): string[] {
+  return p.images?.length ? p.images : [];
 }

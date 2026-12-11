@@ -30,3 +30,8 @@ export async function writeJson(key: string, value: unknown): Promise<void> {
     // Preferences are best-effort.
   }
 }
+
+/** Drop a remembered screen stack so the next launch cannot reopen it. */
+export function clearNavStack(): Promise<void> {
+  return writeJson(STORAGE_KEYS.navStack, []);
+}

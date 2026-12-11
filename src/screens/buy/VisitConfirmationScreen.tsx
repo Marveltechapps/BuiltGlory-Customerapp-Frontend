@@ -11,7 +11,6 @@ import { T } from '../../components/ui/T';
 import { jVisitRef } from '../../context/journeyStore';
 import type { ScreenProps } from '../../navigation/types';
 import { colors } from '../../theme';
-import { formatINR } from '../../utils/format';
 import { useResolvedProperty } from '../../utils/useResolvedProperty';
 
 /** B-13 Visit confirmed */
@@ -56,7 +55,6 @@ export function VisitConfirmationScreen({ go, ctx }: ScreenProps) {
               <View style={styles.flex1}>
                 <T s={13} w={600} truncate>{p.title}</T>
                 <T s={11} c={colors.ink500}>{p.location}, {p.city}</T>
-                <T s={12} w={700} c={colors.brand600} style={styles.mt2}>{formatINR(p.price)}</T>
               </View>
             </View>
             <Grid cols={2} gap={8} style={styles.meta}>

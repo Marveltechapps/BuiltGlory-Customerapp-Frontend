@@ -17,11 +17,10 @@ import * as properties from '../../services/properties.service';
 import { colors, elev } from '../../theme';
 import type { Property } from '../../types/property';
 import { errorMessage } from '../../utils/errorMessage';
-import { formatINR } from '../../utils/format';
 import { cacheProperties } from '../../utils/propertyCache';
 import { mapUiSortToApi } from '../../utils/propertyListParams';
 
-const SORT_LABELS: Record<string, string> = { newest: 'Newest First', 'price-asc': 'Price: Low → High', 'price-desc': 'Price: High → Low' };
+const SORT_LABELS: Record<string, string> = { newest: 'Newest First', oldest: 'Oldest First' };
 
 /** H-03 Featured list */
 export function FeaturedListScreen({ go, back, fav, toggleFav }: ScreenProps) {
@@ -140,7 +139,6 @@ export function FeaturedListScreen({ go, back, fav, toggleFav }: ScreenProps) {
                   <View style={styles.p10}>
                     <T s={12} w={600} truncate>{p.title}</T>
                     <T s={10} c={colors.ink500} truncate>{p.location}</T>
-                    <T s={13} w={700} c={colors.brand600} style={styles.mt4}>{formatINR(p.price)}</T>
                   </View>
                 </Pressable>
               ))}

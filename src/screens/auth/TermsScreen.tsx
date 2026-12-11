@@ -1,76 +1,142 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../../components/icons/Icon';
 import { Screen, TopBar } from '../../components/layout/Screen';
 import { SolidBtn } from '../../components/ui/SolidBtn';
+import { useNav } from '../../context/NavigationContext';
 import { T } from '../../components/ui/T';
 import type { ScreenProps } from '../../navigation/types';
+import { resolveLegal } from '../../content/legalDocuments';
 import * as content from '../../services/content.service';
 import { colors } from '../../theme';
 import { errorMessage } from '../../utils/errorMessage';
 
-/** S-07 Terms & Privacy (also P-12 Terms of Use) — body from GET /content?section=legal. */
-export function TermsScreen({ onNext, back }: ScreenProps) {
+const SIGNUP_SLUGS = ['terms-of-service', 'privacy-policy'];
+
+type Block = { kind: 'h' | 'p'; text: string };
+
+function blocksFrom(body: string, heading?: string): Block[] {
+  const blocks: Block[] = heading ? [{ kind: 'h', text: heading }] : [];
+  for (const raw of body.split(/\n{2,}/)) {
+    const chunk = raw.trim();
+    if (!chunk) continue;
+    const lines = chunk.split(/\n/);
+    const title = lines[0].match(/^#{1,3}\s+(.*)$/);
+    if (title && lines.length === 1) {
+      blocks.push({ kind: 'h', text: title[1] });
+      continue;
+    }
+    blocks.push({
+      kind: 'p',
+      text: lines.map(line => line.replace(/^#{1,3}\s+/, '').replace(/^[-•*]\s+/, '• ')).join('\n'),
+    });
+  }
+  return blocks;
+}
+
+function wantedSlugs(screenKey: string, slug: string) {
+  if (slug) return [slug];
+  if (screenKey === 'terms') return SIGNUP_SLUGS;
+  return ['terms-of-service'];
+}
+
+function docsToBlocks(slugs: string[], items: Array<{ slug?: string; title?: string; body?: string }> = []) {
+  const docs = slugs
+    .map(slug => resolveLegal(slug, items.find(item => item.slug === slug)))
+    .filter((doc): doc is NonNullable<typeof doc> => Boolean(doc?.body));
+  return {
+    title: docs.length === 1 ? docs[0].title : docs.length > 1 ? 'Terms & Privacy' : '',
+    blocks: docs.flatMap(doc => docs.length > 1 ? blocksFrom(doc.body, doc.title) : blocksFrom(doc.body)),
+  };
+}
+export function TermsScreen({ onNext, back, params }: ScreenProps) {
+  const { key } = useNav();
+  const requested = typeof params?.slug === 'string' ? params.slug.trim() : '';
+  const barTitle = key === 'terms' ? 'Terms & Privacy' : requested === 'privacy-policy' ? 'Privacy Policy' : 'Terms of Use';
   const [t1, setT1] = useState(false);
   const [t2, setT2] = useState(false);
   const [t3, setT3] = useState(false);
-  const [paras, setParas] = useState<string[]>([]);
-  const [title, setTitle] = useState('Builtglory Marketplace Agreement');
-  const [loading, setLoading] = useState(true);
+  const reading = key !== 'terms';
+  const initial = docsToBlocks(wantedSlugs(key, requested));
+  const [blocks, setBlocks] = useState<Block[]>(initial.blocks);
+  const [title, setTitle] = useState(initial.title || barTitle);
   const [err, setErr] = useState('');
   const checks: [boolean, (v: boolean) => void, string][] = [
-    [t1, setT1, 'I have read and accept the Terms of Service'],
+    [t1, setT1, 'I have read and accept the Terms of Use'],
     [t2, setT2, 'I accept the Privacy Policy and data use'],
     [t3, setT3, 'I consent to receive updates by SMS / Email'],
   ];
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
     content.listContent({ section: 'legal', limit: 20 })
       .then(res => {
         if (cancelled) return;
-        const items = res.items || [];
-        if (items[0]?.title) setTitle(items[0].title);
-        const bodies = items
-          .map(i => String(i.body || i.excerpt || '').trim())
-          .filter(Boolean);
-        if (bodies.length) {
-          setParas(bodies.flatMap(b => b.split(/\n{2,}/).map(p => p.trim()).filter(Boolean)));
-        } else {
-          setParas([]);
+        const next = docsToBlocks(wantedSlugs(key, requested), res.items || []);
+        if (next.blocks.length) {
+          setTitle(next.title);
+          setBlocks(next.blocks);
+          setErr('');
         }
       })
-      .catch(e => { if (!cancelled) setErr(errorMessage(e)); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+      .catch(e => {
+        if (cancelled) return;
+        const next = docsToBlocks(wantedSlugs(key, requested));
+        if (next.blocks.length) {
+          setTitle(next.title);
+          setBlocks(next.blocks);
+          setErr('');
+        } else {
+          setErr(errorMessage(e));
+        }
+      })
     return () => { cancelled = true; };
-  }, []);
+  }, [key, requested]);
+
+  const documentBody = (
+    <>
+      {title !== barTitle ? <T s={12.5} w={600} lh={1.625} style={styles.mb8}>{title}</T> : null}
+      {err ? <T s={12} c={colors.rose600}>{err}</T> : null}
+      {!blocks.length && !err ? (
+        <T s={12.5} c={colors.ink500} lh={1.625}>Legal content is not available yet. Please try again later or contact support.</T>
+      ) : null}
+      {blocks.map((block, i) => (
+        block.kind === 'h'
+          ? <T key={i} s={14} w={700} c={colors.ink900} lh={1.4} style={i ? styles.mt16 : null}>{block.text}</T>
+          : <T key={i} s={12.5} c={colors.ink700} lh={1.625} style={i ? styles.mt8 : null}>{block.text}</T>
+      ))}
+    </>
+  );
 
   return (
     <Screen>
-      <TopBar onBack={back} title="Terms & Privacy" />
+      <TopBar onBack={back} title={barTitle} />
       <View style={styles.px6}>
-        <ScrollView style={styles.box} contentContainerStyle={styles.boxContent} nestedScrollEnabled showsVerticalScrollIndicator={false}>
-          <T s={12.5} w={600} lh={1.625} style={styles.mb8}>{title}</T>
-          {loading ? <ActivityIndicator color={colors.brand600} /> : null}
-          {err ? <T s={12} c={colors.rose600}>{err}</T> : null}
-          {!loading && !paras.length && !err ? (
-            <T s={12.5} c={colors.ink500} lh={1.625}>Legal content is not available yet. Please try again later or contact support.</T>
-          ) : null}
-          {paras.map((p, i) => <T key={i} s={12.5} c={colors.ink700} lh={1.625} style={i ? styles.mt8 : null}>{p}</T>)}
-        </ScrollView>
-        <View style={styles.checks}>
-          {checks.map(([val, setVal, txt], idx) => (
-            <Pressable key={idx} onPress={() => setVal(!val)} style={styles.checkRow} accessibilityRole="checkbox" accessibilityState={{ checked: val }}>
-              <View style={[styles.box20, val ? styles.boxOn : styles.boxOff]}>
-                {val && <Icon name="check" size={12} color="white" strokeWidth={3} />}
-              </View>
-              <T s={13} c={colors.ink700} style={styles.flex1}>{txt}</T>
-            </Pressable>
-          ))}
-        </View>
-        <SolidBtn onPress={onNext} disabled={!(t1 && t2)} style={styles.mt24}>Accept & Continue</SolidBtn>
-        <T s={11} c={colors.ink500} align="center" style={styles.mt12}>You must accept Terms and Privacy Policy to proceed.</T>
+        {reading ? (
+          <View style={styles.readBox}>
+            {documentBody}
+          </View>
+        ) : (
+          <ScrollView style={styles.box} contentContainerStyle={styles.boxContent} nestedScrollEnabled showsVerticalScrollIndicator={false}>
+            {documentBody}
+          </ScrollView>
+        )}
+        {reading ? null : (
+          <>
+            <View style={styles.checks}>
+              {checks.map(([val, setVal, txt], idx) => (
+                <Pressable key={idx} onPress={() => setVal(!val)} style={styles.checkRow} accessibilityRole="checkbox" accessibilityState={{ checked: val }}>
+                  <View style={[styles.box20, val ? styles.boxOn : styles.boxOff]}>
+                    {val && <Icon name="check" size={12} color="white" strokeWidth={3} />}
+                  </View>
+                  <T s={13} c={colors.ink700} style={styles.flex1}>{txt}</T>
+                </Pressable>
+              ))}
+            </View>
+            <SolidBtn onPress={onNext} disabled={!(t1 && t2)} style={styles.mt24}>Accept & Continue</SolidBtn>
+            <T s={11} c={colors.ink500} align="center" style={styles.mt12}>You must accept Terms and Privacy Policy to proceed.</T>
+          </>
+        )}
       </View>
     </Screen>
   );
@@ -83,7 +149,9 @@ const styles = StyleSheet.create({
   mt8: { marginTop: 8 },
   mt12: { marginTop: 12 },
   mt24: { marginTop: 24 },
+  mt16: { marginTop: 16 },
   box: { height: 208, backgroundColor: colors.ink50, borderWidth: 1, borderColor: colors.ink200, borderRadius: 14 },
+  readBox: { paddingBottom: 28 },
   boxContent: { padding: 16 },
   checks: { marginTop: 20, gap: 12 },
   checkRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },

@@ -7,7 +7,9 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { AppState } from 'react-native';
 import { setSessionExpiredListener } from '../api';
+import { subscribeProfile } from '../lib/realtime';
 import type { AppConfigApi, UserApi } from '../api/types';
 import {
   clearSession,
@@ -21,8 +23,9 @@ import { setTokenAmount } from './journeyStore';
 import * as appConfigService from '../services/appConfig.service';
 import * as authService from '../services/auth.service';
 import * as meService from '../services/me.service';
-import { unregisterPushToken } from '../services/push';
+import { dropLocalPushToken, unregisterPushToken } from '../services/push';
 import { disconnectSocket } from '../services/socket.service';
+import { clearNavStack } from '../utils/storage';
 
 type SessionExpiredHandler = () => void;
 
@@ -96,6 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setSessionExpiredListener(() => {
       void (async () => {
+        await dropLocalPushToken().catch(() => undefined);
         await clearSession();
         setUser(null);
         setHasToken(false);
@@ -111,6 +115,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       nextUser?: SessionUser | null,
     ) => {
       await saveTokens(tokens.accessToken, tokens.refreshToken, nextUser ?? session.user);
+      await clearNavStack();
       setUser(nextUser ?? session.user);
       setHasToken(true);
     },
@@ -131,6 +136,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     disconnectSocket();
     await clearSession();
+    await clearNavStack();
     setUser(null);
     setHasToken(false);
   }, []);
@@ -161,6 +167,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw error;
     }
   }, [notifySessionExpired]);
+
+  useEffect(() => {
+    if (!hasToken) return undefined;
+    const refresh = () => {
+      refreshProfile().catch(() => undefined);
+    };
+    const unsubscribe = subscribeProfile(refresh);
+    const appState = AppState.addEventListener('change', state => {
+      if (state === 'active') refresh();
+    });
+    return () => {
+      unsubscribe();
+      appState.remove();
+    };
+  }, [hasToken, refreshProfile]);
 
   const saveProfile = useCallback<AuthContextValue['saveProfile']>(async patch => {
     const me = await meService.patchMe(patch);

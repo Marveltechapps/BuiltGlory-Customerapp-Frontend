@@ -27,8 +27,9 @@ describe('decideColdStart', () => {
 });
 
 describe('restorableStack', () => {
-  test('keeps a home stack and drops a detail screen that has no saved record', () => {
-    expect(restorableStack(['home', 'profile'])).toBe(true);
+  test('does not reopen a previous tab, detail screen, or empty stack after login or a cold start', () => {
+    expect(restorableStack(['home', 'profile'])).toBe(false);
+    expect(restorableStack(['home', 'buyTypes'])).toBe(false);
     expect(restorableStack(['home', 'propertyDetail'])).toBe(false);
     expect(restorableStack([])).toBe(false);
   });

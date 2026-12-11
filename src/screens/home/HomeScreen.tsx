@@ -1,21 +1,23 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, AppState, Easing, Image, PanResponder, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Animated, AppState, Easing, Image, PanResponder, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { mapProperties } from '../../api/mappers';
 import { EmptyGlyph } from '../../components/hero/StatusHero';
 import { Icon } from '../../components/icons/Icon';
-import { BottomNav } from '../../components/layout/BottomNav';
+import { HERO_VIDEOS, HeroVideo } from '../../components/HeroVideo';
+import { BottomNav, NAV_HEIGHT } from '../../components/layout/BottomNav';
 import { Grid } from '../../components/layout/Grid';
 import { Screen } from '../../components/layout/Screen';
-import { OG, OrganicPitch, ZoomPhoto } from '../../components/OrganicParts';
+import { OG, OrganicPitch } from '../../components/OrganicParts';
 import { PropertyCard } from '../../components/PropertyCard';
 import { CatTile } from '../../components/PropertyTypeGrid';
 import { buzz, Press } from '../../components/ui/Press';
 import { T } from '../../components/ui/T';
-import { PROPERTY_TYPES } from '../../config/sampleData';
+import { PROPERTY_TYPES } from '../../config/catalog';
 import { useAuth } from '../../context/AuthContext';
 import { BF_DEFAULT, openBuyType, searchBuy, setBF } from '../../context/journeyStore';
 import { coachViews, measureCoachTarget, setCoachScroller, useCoachOpen, type CoachKey } from '../../lib/coachTargets';
+import { subscribeCatalog } from '../../lib/realtime';
 import { useReduceMotion } from '../../lib/useReduceMotion';
 import type { ScreenProps } from '../../navigation/types';
 import * as notifications from '../../services/notifications.service';
@@ -23,19 +25,20 @@ import * as properties from '../../services/properties.service';
 import { colors, gradients } from '../../theme';
 import type { Property } from '../../types/property';
 import { errorMessage } from '../../utils/errorMessage';
-import { HERO_POSTER, photoFor } from '../../utils/photos';
+import { HERO_POSTER, ORGANIC_HERO, photoFor } from '../../utils/photos';
 import { cacheProperties } from '../../utils/propertyCache';
 
 const HOME_LOCALITIES = ['Adyar', 'Velachery', 'OMR', 'ECR', 'Anna Nagar'];
-/** Banner height on a 375×812 frame with a 44px status bar; both slides share it, and it grows if the organic text needs more. */
-const HERO_H = 680;
-/** Space the slides leave for the brand row above them and the dots below. */
+const ORGANIC_CHIPS: [string, string][] = [['wind', 'Clean air'], ['droplet', 'Pure water'], ['sun', 'Natural light'], ['flower-2', 'Calm spaces']];
+/** Space the slides leave for the brand row and slide pill above them, and the dots below. */
 const SLIDE_TOP = 56;
+const PILL_SPACE = 52;
 const SLIDE_BOTTOM = 44;
+/** Slide content stops stretching past this width on tablets and foldables. */
+const CONTENT_MAX = 560;
 const ORGANIC = 0;
 const BUY_SELL = 1;
 const SLIDES = ['Organic homes', 'Buy and sell'];
-const ORGANIC_FEATURES: [string, string][] = [['wind', 'Clean air'], ['droplet', 'Pure water'], ['sun', 'Natural light'], ['flower-2', 'Calm spaces']];
 const SWAP = Easing.bezier(0.4, 0, 0.2, 1);
 
 /** Status-bar backing: invisible while the hero sits behind it, fades in once the hero scrolls away. */
@@ -69,15 +72,23 @@ function LiveBell({ live }: { live: boolean }) {
  */
 export function HomeScreen({ go, fav, toggleFav, onNav, guest, signIn }: ScreenProps) {
   const insets = useSafeAreaInsets();
+  const { height: winH } = useWindowDimensions();
   const { isAuthenticated } = useAuth();
   const [unread, setUnread] = useState(0);
   const [all, setAll] = useState<Property[]>([]);
+  const [featured, setFeatured] = useState<Property[]>([]);
+  const [upcoming, setUpcoming] = useState<Property[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState('');
-  // The organic text is the tallest content: let the banner follow it on narrow phones and large font sizes.
-  const [organicH, setOrganicH] = useState(0);
-  const heroH = Math.max(HERO_H - 44 + insets.top, insets.top + SLIDE_TOP + organicH + SLIDE_BOTTOM);
+  // Web parity: the banner fills the first screen above the bottom nav (web: 100svh minus its header),
+  // and grows only if the taller slide's copy needs more on short phones and large font sizes.
+  const [copyH, setCopyH] = useState<[number, number]>([0, 0]);
+  const onCopyLayout = (i: number) => (e: { nativeEvent: { layout: { height: number } } }) => {
+    const h = Math.ceil(e.nativeEvent.layout.height);
+    setCopyH(prev => (prev[i] === h ? prev : (i === 0 ? [h, prev[1]] : [prev[0], h])));
+  };
+  const heroH = Math.max(winH - NAV_HEIGHT - insets.bottom, insets.top + SLIDE_TOP + PILL_SPACE + Math.max(...copyH) + SLIDE_BOTTOM);
   const scrollRef = useRef<ScrollView>(null);
   const scrollY = useRef(new Animated.Value(0)).current;
 
@@ -124,29 +135,59 @@ export function HomeScreen({ go, fav, toggleFav, onNav, guest, signIn }: ScreenP
     style: [StyleSheet.absoluteFill, { zIndex: slide === i ? 2 : 1, opacity: fade.interpolate({ inputRange: [0, 1], outputRange: i === 0 ? [1, 0] : [0, 1] }) }],
   });
 
+  const loadListings = React.useCallback((signal?: AbortSignal, soft = false) => {
+    if (!soft) {
+      setLoading(true);
+      setError(null);
+    }
+    // Same three queries as the web home: every listing, featured (not upcoming), and upcoming launches.
+    return Promise.all([
+      properties.listProperties({ limit: 100, page: 1 }, signal),
+      properties.listProperties({ featured: true, upcoming: false, limit: 6 }, signal),
+      properties.listProperties({ upcoming: true, limit: 12 }, signal),
+    ])
+      .then(([res, feat, up]) => {
+        if (signal?.aborted) return;
+        const mapped = mapProperties(res.items);
+        const featMapped = mapProperties(feat.items);
+        const upMapped = mapProperties(up.items);
+        cacheProperties([...mapped, ...featMapped, ...upMapped]);
+        setAll([...mapped.filter(p => p.badge !== 'Upcoming'), ...mapped.filter(p => p.badge === 'Upcoming')]);
+        setFeatured(featMapped);
+        setUpcoming(upMapped);
+        setError(null);
+      })
+      .catch(err => {
+        if (signal?.aborted) return;
+        setError(errorMessage(err));
+        if (!soft) { setAll([]); setFeatured([]); setUpcoming([]); }
+      })
+      .finally(() => {
+        if (!signal?.aborted && !soft) setLoading(false);
+      });
+  }, []);
+
   useEffect(() => {
     const ac = new AbortController();
-    setLoading(true);
-    setError(null);
-    (async () => {
-      try {
-        // The unfiltered list includes upcoming launches; 100 is the API's page-size cap.
-        const res = await properties.listProperties({ limit: 100, page: 1 }, ac.signal);
-        if (ac.signal.aborted) return;
-        const mapped = mapProperties(res.items);
-        cacheProperties(mapped);
-        // For sale first, then upcoming (stable within each group).
-        setAll([...mapped.filter(p => p.badge !== 'Upcoming'), ...mapped.filter(p => p.badge === 'Upcoming')]);
-      } catch (err) {
-        if (ac.signal.aborted) return;
-        setError(errorMessage(err));
-        setAll([]);
-      } finally {
-        if (!ac.signal.aborted) setLoading(false);
-      }
-    })();
+    void loadListings(ac.signal);
     return () => ac.abort();
-  }, []);
+  }, [loadListings]);
+
+  // Master Sheet / admin catalog updates (signed-in) + refresh when the app returns to foreground.
+  // Guests have no chat token, so a 30s soft poll keeps the home feed aligned with new imports.
+  useEffect(() => {
+    const unsub = subscribeCatalog(() => { void loadListings(undefined, true); });
+    const onApp = (state: string) => {
+      if (state === 'active') void loadListings(undefined, true);
+    };
+    const sub = AppState.addEventListener('change', onApp);
+    const poll = setInterval(() => { void loadListings(undefined, true); }, 30_000);
+    return () => {
+      unsub();
+      sub.remove();
+      clearInterval(poll);
+    };
+  }, [loadListings]);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -177,9 +218,6 @@ export function HomeScreen({ go, fav, toggleFav, onNav, guest, signIn }: ScreenP
 
   const runSearch = (text: string) => searchBuy(go, text);
   const allHomes = () => { setBF({ ...BF_DEFAULT }); go('buyList', { type: 'all' }); };
-  // Featured: top-rated verified homes on sale now; Upcoming: launches.
-  const featured = all.filter(p => p.badge === 'For Sale' && p.verified && !p.soldOut).sort((a, b) => b.rating - a.rating || b.views - a.views);
-  const upcoming = all.filter(p => p.badge === 'Upcoming');
   const cities = [...new Set(all.map(p => p.city).filter(Boolean))];
   const shortcuts: [string, string, () => void][] = [
     ['home', 'Buy', () => go('buyTypes')],
@@ -236,22 +274,25 @@ export function HomeScreen({ go, fav, toggleFav, onNav, guest, signIn }: ScreenP
         onTouchEnd={() => setTouching(false)}
         onTouchCancel={() => setTouching(false)}
         {...swipe.panHandlers}>
-        {/* slide 1: organic (the design loops a muted video on both slides; the app shows their poster frames) */}
+        {/* slide 1: organic — muted looping video, as on web */}
         <Animated.View {...slideProps(ORGANIC)}>
-          <ZoomPhoto animate={slide === ORGANIC && !reduce} />
+          <HeroVideo source={HERO_VIDEOS.organic} poster={ORGANIC_HERO} playing={slide === ORGANIC && appActive && !reduce} />
           <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.organicShade]} />
-          <View pointerEvents="box-none" style={[styles.slideBody, styles.center, { top: insets.top + SLIDE_TOP }]}>
-            <View pointerEvents="box-none" onLayout={e => setOrganicH(Math.ceil(e.nativeEvent.layout.height))}>
-              <View style={styles.ogPill}>
-                <Icon name="sprout" size={14} color="#BBF7D0" />
-                <T s={12} w={700} c="#FFFFFF">Builtglory Organic</T>
-              </View>
+          <View pointerEvents="none" style={[styles.bottomShade, styles.organicBottom]} />
+          <View pointerEvents="none" style={[styles.pillRow, { top: insets.top + SLIDE_TOP }]}>
+            <View style={[styles.slidePill, styles.ogPill]}>
+              <Icon name="sprout" size={16} color="#BBF7D0" />
+              <T s={15} w={800} c="#FFFFFF" ls={-0.02} style={styles.textShadow}>Builtglory Organic</T>
+            </View>
+          </View>
+          <View pointerEvents="box-none" style={[styles.slideBody, styles.center, { top: insets.top + SLIDE_TOP + PILL_SPACE }]}>
+            <View pointerEvents="box-none" style={styles.content} onLayout={onCopyLayout(ORGANIC)}>
               <OrganicPitch />
-              <View style={styles.ogFeatures} accessibilityLabel="Organic home features">
-                {ORGANIC_FEATURES.map(([ic, t]) => (
-                  <View key={t} style={styles.ogFeature}>
+              <View style={styles.ogChips}>
+                {ORGANIC_CHIPS.map(([ic, l]) => (
+                  <View key={l} style={styles.ogChip}>
                     <Icon name={ic} size={14} color="#BBF7D0" />
-                    <T s={12.5} w={600} c="#FFFFFF">{t}</T>
+                    <T s={12.5} w={600} c="#FFFFFF">{l}</T>
                   </View>
                 ))}
               </View>
@@ -268,35 +309,44 @@ export function HomeScreen({ go, fav, toggleFav, onNav, guest, signIn }: ScreenP
           </View>
         </Animated.View>
 
-        {/* slide 2: buy & sell */}
+        {/* slide 2: buy & sell — muted looping video, as on web */}
         <Animated.View {...slideProps(BUY_SELL)}>
-          <Image source={HERO_POSTER} resizeMode="cover" style={[StyleSheet.absoluteFill, styles.heroImg]} accessibilityIgnoresInvertColors />
+          <HeroVideo source={HERO_VIDEOS.buySell} poster={HERO_POSTER} playing={slide === BUY_SELL && appActive && !reduce} />
           <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.heroShade]} />
-          <View pointerEvents="box-none" style={[styles.slideBody, styles.center, { top: insets.top + SLIDE_TOP }]}>
-            <T display s={30} w={800} c="#FFFFFF" lh={1.08} ls={-0.035} style={styles.textShadowLg}>Verified homes.{'\n'}Zero brokerage.</T>
-            {/* Spotlight target for the coach marks */}
-            <View ref={searchRef} onLayout={measure(searchRef, 'search')} collapsable={false} style={styles.search}>
-              <TextInput
-                value={q}
-                onChangeText={setQ}
-                placeholder="Enter a locality or project"
-                placeholderTextColor={colors.ink500}
-                returnKeyType="search"
-                onSubmitEditing={() => runSearch(q.trim())}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
-                accessibilityLabel="Search homes"
-                style={styles.searchInput}
-              />
-              <Press onPress={() => runSearch(q.trim())} accessibilityLabel="Search" style={styles.searchBtn}>
-                <Icon name="search" size={21} color={colors.ink900} />
-              </Press>
+          <View pointerEvents="none" style={[styles.bottomShade, styles.heroBottom]} />
+          <View pointerEvents="none" style={[styles.pillRow, { top: insets.top + SLIDE_TOP }]}>
+            <View style={[styles.slidePill, styles.bsPill]}>
+              <T s={15} w={800} c="#FFFFFF" ls={-0.02} style={styles.textShadow}>Buy & Sell Property</T>
             </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.chips}>
-              {HOME_LOCALITIES.map(l => (
-                <Press key={l} onPress={() => runSearch(l)} style={styles.locChip}><T s={12.5} w={600} c="#FFFFFF">{l}</T></Press>
-              ))}
-            </ScrollView>
+          </View>
+          <View pointerEvents="box-none" style={[styles.slideBody, styles.center, { top: insets.top + SLIDE_TOP + PILL_SPACE }]}>
+            <View pointerEvents="box-none" style={styles.content} onLayout={onCopyLayout(BUY_SELL)}>
+              <T display s={40} w={800} c="#FFFFFF" lh={1.1} ls={-0.035} style={styles.textShadowLg} accessibilityRole="header">Buy smart.{'\n'}Sell fast.</T>
+              <T s={16} w={500} c="#FFFFFF" lh={1.7} style={[styles.textShadowMd, styles.mt16]}>Verified homes to buy. Direct offers when you sell. Zero brokerage, every time.</T>
+              {/* Spotlight target for the coach marks */}
+              <View ref={searchRef} onLayout={measure(searchRef, 'search')} collapsable={false} style={styles.search}>
+                <TextInput
+                  value={q}
+                  onChangeText={setQ}
+                  placeholder="Enter a locality or project"
+                  placeholderTextColor={colors.ink500}
+                  returnKeyType="search"
+                  onSubmitEditing={() => runSearch(q.trim())}
+                  onFocus={() => setFocused(true)}
+                  onBlur={() => setFocused(false)}
+                  accessibilityLabel="Search homes"
+                  style={styles.searchInput}
+                />
+                <Press onPress={() => runSearch(q.trim())} accessibilityLabel="Search" style={styles.searchBtn}>
+                  <Icon name="search" size={21} color={colors.ink900} />
+                </Press>
+              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.chips}>
+                {HOME_LOCALITIES.map(l => (
+                  <Press key={l} onPress={() => runSearch(l)} style={styles.locChip}><T s={12.5} w={600} c="#FFFFFF">{l}</T></Press>
+                ))}
+              </ScrollView>
+            </View>
           </View>
         </Animated.View>
 
@@ -371,7 +421,7 @@ export function HomeScreen({ go, fav, toggleFav, onNav, guest, signIn }: ScreenP
       </View>
 
       {/* Property sections: 2-column grids, 6 each, with See all */}
-      {gridSection('Featured properties', `${featured.length} verified homes, top rated`, featured, () => go('featured'))}
+      {gridSection('Featured properties', 'Our highest-rated homes for sale right now', featured, () => go('featured'))}
       {gridSection('Upcoming launches', `${upcoming.length} launching soon`, upcoming, () => go('upcoming'))}
       {gridSection(cities.length === 1 ? `All properties in ${cities[0]}` : 'All properties', `${all.length} homes and plots · for sale first`, all, allHomes)}
 
@@ -406,18 +456,26 @@ const styles = StyleSheet.create({
   textShadow: { textShadowColor: 'rgba(0,0,0,0.4)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 },
   textShadowLg: { textShadowColor: 'rgba(0,0,0,0.35)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 14 },
   strip: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30, experimental_backgroundImage: gradients.meshBrand, boxShadow: '0 6px 16px -10px rgba(11,30,70,0.6)' },
+  textShadowMd: { textShadowColor: 'rgba(0,0,0,0.45)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 8 },
+  mt16: { marginTop: 16 },
   hero: { overflow: 'hidden', backgroundColor: colors.ink900 },
-  heroImg: { width: '100%', height: '100%' },
-  heroShade: { experimental_backgroundImage: 'linear-gradient(180deg, rgba(0,0,0,0.35), rgba(0,0,0,0.5))' },
-  organicShade: { experimental_backgroundImage: 'linear-gradient(180deg, rgba(20,83,45,0.92) 0%, rgba(20,83,45,0.84) 55%, rgba(20,83,45,0.55) 80%, rgba(20,83,45,0.3) 100%)' },
-  slideBody: { position: 'absolute', left: 0, right: 0, bottom: SLIDE_BOTTOM, paddingHorizontal: 16 },
-  center: { justifyContent: 'center' },
-  ogPill: { alignSelf: 'flex-start', height: 28, paddingHorizontal: 12, borderRadius: 9999, backgroundColor: 'rgba(255,255,255,0.15)', flexDirection: 'row', alignItems: 'center', gap: 6 },
-  ogFeatures: { marginTop: 16, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  ogFeature: { height: 32, paddingHorizontal: 12, borderRadius: 9999, backgroundColor: 'rgba(255,255,255,0.15)', flexDirection: 'row', alignItems: 'center', gap: 6 },
-  ogBtns: { marginTop: 20, gap: 10 },
-  ogPrimary: { height: 48, borderRadius: 8, backgroundColor: colors.white, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  ogSecondary: { height: 48, borderRadius: 8, borderWidth: 2, borderColor: 'rgba(255,255,255,0.9)', backgroundColor: 'rgba(20,83,45,0.35)', alignItems: 'center', justifyContent: 'center' },
+  heroShade: { experimental_backgroundImage: 'linear-gradient(180deg, rgba(0,0,0,0.2), rgba(0,0,0,0.45))' },
+  organicShade: { experimental_backgroundImage: 'linear-gradient(90deg, rgba(20,83,45,0.92) 0%, rgba(20,83,45,0.8) 42%, rgba(20,83,45,0.3) 72%, rgba(20,83,45,0.05) 100%)' },
+  bottomShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 112 },
+  organicBottom: { experimental_backgroundImage: 'linear-gradient(180deg, rgba(20,83,45,0), rgba(20,83,45,0.45))' },
+  heroBottom: { experimental_backgroundImage: 'linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,0.35))' },
+  pillRow: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  slidePill: { height: 38, paddingHorizontal: 18, borderRadius: 9999, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  ogPill: { backgroundColor: 'rgba(0,0,0,0.3)' },
+  bsPill: { backgroundColor: 'rgba(0,0,0,0.4)' },
+  slideBody: { position: 'absolute', left: 0, right: 0, bottom: SLIDE_BOTTOM, paddingHorizontal: 20 },
+  center: { justifyContent: 'center', alignItems: 'center' },
+  content: { width: '100%', maxWidth: CONTENT_MAX },
+  ogChips: { marginTop: 18, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  ogChip: { height: 30, paddingHorizontal: 12, borderRadius: 9999, backgroundColor: 'rgba(255,255,255,0.15)', flexDirection: 'row', alignItems: 'center', gap: 6 },
+  ogBtns: { marginTop: 20, gap: 8 },
+  ogPrimary: { height: 44, borderRadius: 8, backgroundColor: colors.white, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  ogSecondary: { height: 44, borderRadius: 8, borderWidth: 2, borderColor: 'rgba(255,255,255,0.9)', backgroundColor: 'rgba(20,83,45,0.35)', alignItems: 'center', justifyContent: 'center' },
   brandRow: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10, paddingHorizontal: 16 },
   dots: { position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 10, flexDirection: 'row', justifyContent: 'center' },
   dotBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
@@ -429,12 +487,12 @@ const styles = StyleSheet.create({
   join: { height: 36, paddingHorizontal: 14, borderRadius: 8, backgroundColor: colors.white, justifyContent: 'center' },
   roundBtn: { width: 36, height: 36, borderRadius: 9999, backgroundColor: 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: -2, right: -2, minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9999, backgroundColor: colors.rose600, alignItems: 'center', justifyContent: 'center' },
-  search: { marginTop: 16, height: 54, backgroundColor: colors.white, borderRadius: 8, boxShadow: '0 8px 28px rgba(0,0,0,0.28)', flexDirection: 'row', alignItems: 'center', paddingLeft: 16, paddingRight: 6 },
+  search: { marginTop: 22, height: 56, backgroundColor: colors.white, borderRadius: 8, boxShadow: '0 8px 28px rgba(0,0,0,0.28)', flexDirection: 'row', alignItems: 'center', paddingLeft: 16, paddingRight: 6 },
   searchInput: { flex: 1, minWidth: 0, paddingVertical: 0, fontFamily: 'Inter-Regular', fontSize: 15, color: colors.ink900 },
   searchBtn: { width: 44, height: 44, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   // flexGrow 0: a ScrollView grows to fill free space by default, which would top-align the slide content
-  bleed: { marginHorizontal: -16, marginTop: 12, flexGrow: 0 },
-  chips: { gap: 8, paddingHorizontal: 16 },
+  bleed: { marginHorizontal: -20, marginTop: 14, flexGrow: 0 },
+  chips: { gap: 8, paddingHorizontal: 20 },
   locChip: { height: 32, paddingHorizontal: 14, borderRadius: 9999, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center' },
   shortcuts: { paddingHorizontal: 16, marginTop: 16, flexDirection: 'row', gap: 6 },
   shortcut: { flex: 1, minWidth: 0, height: 84, borderRadius: 8, borderWidth: 1, borderColor: colors.ink200, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 2 },
